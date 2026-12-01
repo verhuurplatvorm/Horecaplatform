@@ -933,7 +933,11 @@ function RowLine({
         </div>
         {(() => {
           const fromName = pieceCountFromName(row.description);
-          return fromName && fromName.count === row.packaging_unit_count ? (
+          // Al eerder bevestigd: hetzelfde aantal staat al bij de huidige prijs.
+          const alreadyKnown =
+            existingPrice !== undefined && existingPrice !== null &&
+            Number(existingPrice.packagingCount) === Number(row.packaging_unit_count);
+          return fromName && fromName.count === row.packaging_unit_count && !alreadyKnown ? (
             <p className="mt-1 text-xs text-copper">
               {fromName.count} stuks afgeleid uit de naam ({fromName.matchedText}). Klopt het niet?
               Pas het aantal hierboven aan.
