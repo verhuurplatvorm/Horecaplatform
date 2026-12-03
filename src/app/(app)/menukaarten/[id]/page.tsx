@@ -572,17 +572,32 @@ export default function MenukaartWorkspacePage({
                                     </button>
                                   </div>
                                   <div>
-                                    <p
-                                      className={cn(
-                                        "font-medium",
-                                        !item.is_visible &&
-                                          "text-muted line-through",
-                                      )}
-                                    >
-                                      {item.display_name ??
-                                        item.recipe?.name ??
-                                        "onbekend gerecht"}
-                                    </p>
+                                    {item.recipe ? (
+                                      <Link
+                                        href={`/recepturen/${item.recipe_id}/bewerken?terug=${encodeURIComponent(`/menukaarten/${menuCardId}`)}`}
+                                        draggable={false}
+                                        title="Gerecht openen"
+                                        className={cn(
+                                          "font-medium hover:text-teal hover:underline",
+                                          !item.is_visible &&
+                                            "text-muted line-through",
+                                        )}
+                                      >
+                                        {item.display_name ??
+                                          item.recipe?.name ??
+                                          "onbekend gerecht"}
+                                      </Link>
+                                    ) : (
+                                      <p
+                                        className={cn(
+                                          "font-medium",
+                                          !item.is_visible &&
+                                            "text-muted line-through",
+                                        )}
+                                      >
+                                        {item.display_name ?? "onbekend gerecht"}
+                                      </p>
+                                    )}
                                     {!item.recipe && (
                                       <p className="flex items-center gap-1 text-xs text-danger">
                                         <TriangleAlert className="h-3 w-3" />{" "}
