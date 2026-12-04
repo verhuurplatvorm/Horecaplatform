@@ -1348,6 +1348,56 @@ export function RecipeForm({
     else loadHalfproductCost(picked.id);
   }
 
+  // Standaard garnituur: een gerecht dat (nieuw) in de map "Hoofdgerechten"
+  // komt, krijgt één portie "Garnituur frites" als regel. Gewoon een regel:
+  // aan te passen of te verwijderen. Alleen bij een nieuw gerecht of als de
+  // map naar Hoofdgerechten wordt gezet, nooit bij het openen van een
+  // bestaand gerecht.
+  const prevCategoryRef = useRef<string | null>(initialRecipe ? (initialRecipe.category ?? "") : null);
+  useEffect(() => {
+    const prev = prevCategoryRef.current;
+    prevCategoryRef.current = category;
+    if (recipeKind !== "gerecht") return;
+    if (!/hoofdgerecht/i.test(category)) return;
+    if (prev !== null && /hoofdgerecht/i.test(prev)) return;
+    if (rows.some((r) => r.refName && /frites/i.test(r.refName))) return;
+    let cancelled = false;
+    (async () => {
+      const supabase = createClient();
+      const { data } = await supabase
+        .from("recipes")
+        .select("id, name, base_unit_id, yield_quantity")
+        .eq("recipe_kind", "halfproduct")
+        .neq("status", "vervallen")
+        .ilike("name", "Garnituur frites")
+        .limit(1)
+        .maybeSingle();
+      if (cancelled || !data) return;
+      setRows((current) => {
+        if (current.some((r) => r.refId === data.id || (r.refName && /frites/i.test(r.refName)))) return current;
+        return [
+          ...current.filter((r) => !isEmptyRow(r)),
+          {
+            ...emptyRow(),
+            type: "halfproduct",
+            refId: data.id,
+            refName: data.name,
+            baseUnitId: data.base_unit_id,
+            yieldQuantity: data.yield_quantity != null ? Number(data.yield_quantity) : null,
+            unitId: data.base_unit_id,
+            quantity: "1",
+            note: "standaard bij hoofdgerecht",
+          },
+        ];
+      });
+      loadHalfproductCost(data.id);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [category, recipeKind]);
+
   // ---------------------------------------------------------------------
   // Tekstinvoer: "2000 ml kookwijn wit" → regel met hoeveelheid, eenheid en
   // (als het zeker is) een koppeling aan het echte ingrediënt-ID.
