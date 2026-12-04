@@ -33,6 +33,7 @@ export type Group = {
   price_alert_threshold_pct: number;
   foodcost_norm_pct: number;
   auto_apply_max_change_pct: number;
+  default_basics_pct?: number;
 }
 
 export type LegalEntity = {
@@ -461,6 +462,7 @@ export type Recipe = {
   margin_free_costs: number;
   contribution_margin?: number | null;
   target_foodcost_pct?: number | null;
+  basics_pct?: number | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;

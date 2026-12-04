@@ -248,6 +248,26 @@ export function RecipeForm({
   const [targetFoodCostPct, setTargetFoodCostPct] = useState(
     initialRecipe?.target_foodcost_pct != null ? String(Number(initialRecipe.target_foodcost_pct)) : "30"
   );
+  // Basisproducten (bloem, zout, olie, boter) als % van de ingrediëntkosten.
+  // Leeg = standaard van de groep. Alleen voor gerechten.
+  const [basicsPct, setBasicsPct] = useState(
+    initialRecipe?.basics_pct != null ? String(Number(initialRecipe.basics_pct)) : ""
+  );
+  const [defaultBasicsPct, setDefaultBasicsPct] = useState<number>(0);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const supabase = createClient();
+      const gid = initialRecipe?.group_id ?? (await getCurrentGroupId(supabase));
+      if (!gid) return;
+      const { data } = await supabase.from("groups").select("default_basics_pct").eq("id", gid).maybeSingle();
+      if (!cancelled && data?.default_basics_pct != null) setDefaultBasicsPct(Number(data.default_basics_pct));
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [wastePercentage, setWastePercentage] = useState(
     initialRecipe?.waste_percentage?.toString() ?? "0"
   );
@@ -639,7 +659,15 @@ export function RecipeForm({
     (sum, row, i) => (row.type === "halfproduct" && lineCosts[i] !== null ? sum + lineCosts[i]! : sum),
     0
   );
-  const wastePct = Number(wastePercentage) || 0;
+  const wasteOnlyPct = Number(wastePercentage) || 0;
+  const basicsPctNum =
+    recipeKind === "gerecht"
+      ? basicsPct.trim() !== "" && Number.isFinite(Number(basicsPct.replace(",", ".")))
+        ? Number(basicsPct.replace(",", "."))
+        : defaultBasicsPct
+      : 0;
+  // Afval% en basisproducten% tellen samen op (zoals in de database).
+  const wastePct = wasteOnlyPct + basicsPctNum;
   const marginFreeCostsNum = Number(marginFreeCosts) || 0;
   const yieldQuantityNum = Number(yieldQuantity) || 0;
   const {
@@ -1846,6 +1874,10 @@ export function RecipeForm({
       sales_price: recipeKind === "gerecht" && salesPrice ? Number(salesPrice) : null,
       vat_rate: Number(vatRate),
       waste_percentage: wastePercentage ? Number(wastePercentage) : 0,
+      basics_pct:
+        recipeKind === "gerecht" && basicsPct.trim() !== "" && Number.isFinite(Number(basicsPct.replace(",", ".")))
+          ? Math.round(Number(basicsPct.replace(",", ".")) * 100) / 100
+          : null,
       margin_free_costs: marginFreeCosts ? Number(marginFreeCosts) : 0,
       target_foodcost_pct:
         recipeKind === "gerecht" && Number(String(targetFoodCostPct).replace(",", ".")) > 0 &&
@@ -3179,9 +3211,32 @@ export function RecipeForm({
                   className="input h-8 w-20"
                 />
                 <span className="text-xs text-muted">
-                  = € {wasteAmount.toFixed(2)}
+                  = € {(ingredientAndHalfproductCost * (wasteOnlyPct / 100)).toFixed(2)}
                 </span>
               </div>
+              {recipeKind === "gerecht" && (
+                <>
+                  <p className="mt-2 text-sm text-muted">Condimenten % (basisproducten)</p>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={basicsPct}
+                      onChange={(e) => setBasicsPct(e.target.value)}
+                      placeholder={String(defaultBasicsPct)}
+                      className="input h-8 w-20"
+                      aria-label="Condimenten percentage"
+                    />
+                    <span className="text-xs text-muted">
+                      = € {(ingredientAndHalfproductCost * (basicsPctNum / 100)).toFixed(2)}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-xs text-muted">
+                    bloem, zout, olie, boter e.d.
+                    {basicsPct.trim() === "" ? ` · standaard ${defaultBasicsPct}%` : ""}
+                  </p>
+                </>
+              )}
             </div>
             <div>
               <p className="text-sm text-muted">Margevrije kosten (€)</p>
