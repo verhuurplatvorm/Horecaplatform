@@ -42,6 +42,25 @@ import type {
 
 const FOODCOST_NORM = 33;
 
+/** Gewenst foodcost% van het gerecht; leeg = 30% (zoals in het gerecht). */
+function targetFoodcostPct(item: ItemWithRecipe): number {
+  const pct = Number(item.recipe?.target_foodcost_pct);
+  return Number.isFinite(pct) && pct > 0 ? pct : 30;
+}
+
+/**
+ * Adviesverkoopprijs incl. btw, zelfde rekenregel als in het gerecht:
+ * (kostprijs − margevrije kosten) / foodcost% + margevrije kosten, plus btw.
+ * Bij een onvolledige of ontbrekende kostprijs geen advies.
+ */
+function advisedPriceInclVat(item: ItemWithRecipe, vat: number): number | null {
+  if (item.cost === null || item.costStatus?.isComplete === false) return null;
+  const marginFree = Number(item.recipe?.margin_free_costs) || 0;
+  const excl = (item.cost - marginFree) / (targetFoodcostPct(item) / 100) + marginFree;
+  if (!Number.isFinite(excl) || excl <= 0) return null;
+  return excl * (1 + vat / 100);
+}
+
 interface ItemWithRecipe extends MenuItem {
   recipe?: Recipe;
   cost: number | null;
@@ -548,7 +567,11 @@ export default function MenukaartWorkspacePage({
                               </th>
                             </>
                           )}
-                          <th className="px-5 py-3 font-medium">Labels</th>
+                          {canViewFinancial && (
+                            <th className="px-5 py-3 font-medium" title="Adviesverkoopprijs incl. btw bij het gewenste foodcost% van het gerecht">
+                              Adviesprijs
+                            </th>
+                          )}
                           <th className="px-5 py-3 font-medium"></th>
                         </tr>
                       </thead>
@@ -565,6 +588,7 @@ export default function MenukaartWorkspacePage({
                             priceExcl && item.cost !== null && !costIncomplete
                               ? (item.cost / priceExcl) * 100
                               : null;
+                          const advisedPrice = advisedPriceInclVat(item, vat);
                           return (
                             <tr
                               key={item.id}
@@ -683,25 +707,24 @@ export default function MenukaartWorkspacePage({
                                   </td>
                                 </>
                               )}
-                              <td className="px-5 py-3">
-                                <div className="flex gap-1">
-                                  {item.is_new && (
-                                    <Badge label="Nieuw" tone="teal" />
+                              {canViewFinancial && (
+                                <td className="px-5 py-3 tabular">
+                                  {advisedPrice !== null ? (
+                                    <span
+                                      title={`Bij ${targetFoodcostPct(item)}% foodcost`}
+                                      className={
+                                        price !== null && price < advisedPrice - 0.005
+                                          ? "text-copper"
+                                          : "text-muted"
+                                      }
+                                    >
+                                      € {advisedPrice.toFixed(2)}
+                                    </span>
+                                  ) : (
+                                    <span className="text-muted">—</span>
                                   )}
-                                  {item.is_popular && (
-                                    <Badge label="Populair" tone="copper" />
-                                  )}
-                                  {item.is_chefs_special && (
-                                    <Badge label="Chef's" tone="teal" />
-                                  )}
-                                  {item.is_vegetarian && (
-                                    <Badge label="Veg" tone="success" />
-                                  )}
-                                  {item.is_vegan && (
-                                    <Badge label="Vegan" tone="success" />
-                                  )}
-                                </div>
-                              </td>
+                                </td>
+                              )}
                               <td className="px-5 py-3">
                                 <div className="flex items-center gap-2">
                                   <button
@@ -1013,27 +1036,6 @@ function AddFromRecipeFolderModal({
         </div>
       </div>
     </Modal>
-  );
-}
-
-function Badge({
-  label,
-  tone,
-}: {
-  label: string;
-  tone: "teal" | "copper" | "success";
-}) {
-  const styles = {
-    teal: "bg-teal/10 text-teal",
-    copper: "bg-copper/10 text-copper",
-    success: "bg-success/10 text-success",
-  };
-  return (
-    <span
-      className={cn("rounded-full px-1.5 py-0.5 text-[10px]", styles[tone])}
-    >
-      {label}
-    </span>
   );
 }
 
