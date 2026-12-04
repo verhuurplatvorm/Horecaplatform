@@ -100,11 +100,31 @@ export default function MenukaartWorkspacePage({
 
       setCard(cardData as MenuCard);
       setFolders((folderData as MenuFolder[]) ?? []);
+      // Gekozen map uit het adres (?map=…), zodat je na het openen van
+      // een gerecht weer in dezelfde map terugkomt.
+      const mapFromUrl =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("map")
+          : null;
+      const urlFolder = mapFromUrl
+        ? (folderData as MenuFolder[] | null)?.find((f) => f.id === mapFromUrl)
+        : undefined;
       setSelectedFolderId(
         (prev) =>
           prev ??
+          urlFolder?.id ??
           (folderData && folderData.length > 0 ? folderData[0].id : null),
       );
+      if (urlFolder) {
+        const open = new Set<string>();
+        let cur: MenuFolder | undefined = urlFolder;
+        while (cur) {
+          open.add(cur.id);
+          const parentId: string | null = cur.parent_folder_id;
+          cur = parentId ? (folderData as MenuFolder[]).find((f) => f.id === parentId) : undefined;
+        }
+        setExpanded((prev) => new Set([...prev, ...open]));
+      }
       if (folderData && folderData.length > 0) {
         setExpanded((prev) =>
           prev.size > 0 ? prev : new Set([folderData[0].id]),
@@ -347,6 +367,13 @@ export default function MenukaartWorkspacePage({
     [selectedFolderId, itemsByFolder],
   );
   const selectedFolder = folders.find((f) => f.id === selectedFolderId);
+  useEffect(() => {
+    if (!selectedFolderId || typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("map") === selectedFolderId) return;
+    url.searchParams.set("map", selectedFolderId);
+    window.history.replaceState(window.history.state, "", url.toString());
+  }, [selectedFolderId]);
 
   const folderStats = useMemo(() => {
     if (selectedItems.length === 0) return null;
@@ -574,7 +601,7 @@ export default function MenukaartWorkspacePage({
                                   <div>
                                     {item.recipe ? (
                                       <Link
-                                        href={`/recepturen/${item.recipe_id}/bewerken?terug=${encodeURIComponent(`/menukaarten/${menuCardId}`)}`}
+                                        href={`/recepturen/${item.recipe_id}/bewerken?terug=${encodeURIComponent(`/menukaarten/${menuCardId}${selectedFolderId ? `?map=${selectedFolderId}` : ""}`)}`}
                                         draggable={false}
                                         title="Gerecht openen"
                                         className={cn(
