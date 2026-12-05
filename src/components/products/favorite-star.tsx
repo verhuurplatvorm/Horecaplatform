@@ -6,19 +6,22 @@ import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
 /**
- * Ster voor een favoriet ingrediënt (products.is_favorite, migratie 0141).
+ * Ster voor een favoriet ingrediënt (products.is_favorite, migratie 0141) of
+ * halfproduct (recipes.is_favorite, migratie 0166, met table="recipes").
  * Favorieten staan bovenaan in de zoekvensters. Geldt voor de hele groep.
  * Met readOnly alleen tonen (bv. Operator), en dan niets als het geen favoriet is.
  */
 export function FavoriteStar({
   productId,
   initial,
+  table = "products",
   readOnly = false,
   size = "sm",
   onChange,
 }: {
   productId: string;
   initial: boolean;
+  table?: "products" | "recipes";
   readOnly?: boolean;
   size?: "sm" | "md";
   onChange?: (value: boolean) => void;
@@ -42,7 +45,9 @@ export function FavoriteStar({
     setFav(next);
     setBusy(true);
     const supabase = createClient();
-    const { error } = await supabase.from("products").update({ is_favorite: next }).eq("id", productId);
+    const { error } = table === "recipes"
+      ? await supabase.from("recipes").update({ is_favorite: next }).eq("id", productId)
+      : await supabase.from("products").update({ is_favorite: next }).eq("id", productId);
     setBusy(false);
     if (error) setFav(!next);
     else onChange?.(next);

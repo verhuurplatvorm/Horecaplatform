@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { toCostStatus, type CostStatus } from "@/lib/costing/status";
 import { CostIncompleteBadge } from "@/components/costing/cost-status";
 import { formatUnitPrice } from "@/lib/units/format";
+import { FavoriteStar } from "@/components/products/favorite-star";
 
 /**
  * Vaste balk boven het halfproductscherm: wat een kok als eerste wil zien
@@ -31,6 +32,7 @@ export function HalfproductHeader({
   status,
   yieldQuantity,
   baseUnitName,
+  isFavorite = false,
 }: {
   recipeId: string;
   name: string;
@@ -38,6 +40,7 @@ export function HalfproductHeader({
   status: string;
   yieldQuantity: number | null;
   baseUnitName: string | null;
+  isFavorite?: boolean;
 }) {
   const router = useRouter();
   const { activeCompanyIds } = useCompanyScope();
@@ -181,7 +184,10 @@ export function HalfproductHeader({
     <div className="sticky top-[calc(var(--app-header-h,0px)+4rem)] z-20 -mx-6 border-b border-border bg-background px-6 pb-3 pt-4">
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-[16rem] flex-[1_1_20rem]">
-          <p className="truncate text-lg font-semibold text-foreground">{name}</p>
+          <p className="flex items-center gap-1.5 text-lg font-semibold text-foreground">
+            <FavoriteStar productId={recipeId} table="recipes" initial={isFavorite} size="md" />
+            <span className="truncate">{name}</span>
+          </p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
             <span>{folderName ?? "zonder map"}</span>
             <span

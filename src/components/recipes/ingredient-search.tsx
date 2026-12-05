@@ -1,8 +1,9 @@
 "use client";
 
 import { formatAmount } from "@/lib/units/format";
+import { FavoriteStar } from "@/components/products/favorite-star";
 import { useEffect, useRef, useState } from "react";
-import { Check, Package, Search, SoupIcon, Star, X } from "lucide-react";
+import { Check, Package, Search, SoupIcon, X } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { ProductForm } from "@/components/products/product-form";
 import { HalfproductQuickForm } from "@/components/recipes/halfproduct-quick-form";
@@ -289,6 +290,11 @@ export function IngredientSearch({
               )}
             </div>
 
+            {hasQuery && results.length > 0 && results.every((r) => r.match_rank === 5) && (
+              <p className="border-b border-border bg-copper/5 px-4 py-2 text-xs text-copper">
+                Niets gevonden voor &ldquo;{query.trim()}&rdquo; — bedoelde je een van deze?
+              </p>
+            )}
             <div ref={listRef} className="min-h-[12rem] flex-1 overflow-auto">
               <table className="w-full text-sm">
                 <thead className="sticky top-0 z-10 bg-surface">
@@ -322,12 +328,19 @@ export function IngredientSearch({
                           )}
                           <span className="min-w-0">
                             <span className="flex items-center gap-1 truncate font-medium">
-                              {r.is_favorite && (
-                                <Star
-                                  className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400"
-                                  aria-label="Favoriet"
-                                />
-                              )}
+                              <FavoriteStar
+                                key={`${r.kind}-${r.id}-${r.is_favorite ? 1 : 0}`}
+                                productId={r.id}
+                                table={r.kind === "halfproduct" ? "recipes" : "products"}
+                                initial={Boolean(r.is_favorite)}
+                                onChange={(value) =>
+                                  setResults((prev) =>
+                                    prev.map((x) =>
+                                      x.kind === r.kind && x.id === r.id ? { ...x, is_favorite: value } : x,
+                                    ),
+                                  )
+                                }
+                              />
                               <span className="truncate">{r.custom_name?.trim() || r.name}</span>
                             </span>
                             {r.custom_name?.trim() && r.custom_name !== r.name && (

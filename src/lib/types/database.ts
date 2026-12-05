@@ -462,6 +462,8 @@ export type Recipe = {
   margin_free_costs: number;
   contribution_margin?: number | null;
   target_foodcost_pct?: number | null;
+  /** Favoriet halfproduct: bovenaan in het zoekvenster (migratie 0166). */
+  is_favorite?: boolean;
   basics_pct?: number | null;
   created_by: string | null;
   created_at: string;

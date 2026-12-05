@@ -88,6 +88,7 @@ export default async function BewerkHalfproductPage({
           status={recipe.status}
           yieldQuantity={recipe.yield_quantity}
           baseUnitName={unitName}
+          isFavorite={recipe.is_favorite ?? false}
         />
         <div className="flex items-center gap-2 rounded-md border border-copper/30 bg-copper/10 px-3 py-2 text-sm text-copper">
           <PackageX className="h-4 w-4 shrink-0" />
