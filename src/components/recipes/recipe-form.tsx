@@ -30,8 +30,8 @@ import { createClient } from "@/lib/supabase/client";
 import { usePermissions } from "@/components/permissions/permissions-context";
 import { convertQuantity } from "@/lib/units/convert";
 import { approximateMeasure, halfproductLineCost, ingredientLineCost, recipeTotals } from "@/lib/costing";
-import { costDisplay, formCostStatus, toCostStatus, type CostStatus } from "@/lib/costing/status";
-import { CostIssueList } from "@/components/costing/cost-status";
+import { costDisplay, formCostStatus, toCostStatus, type CostIssue, type CostStatus } from "@/lib/costing/status";
+import { CostIssueList, LineIssueList } from "@/components/costing/cost-status";
 import { RecipeHistory } from "@/components/recipes/recipe-history";
 import { RecipeFinancialTable } from "@/components/recipes/recipe-financial-table";
 import { getCurrentGroupId } from "@/lib/supabase/current-group";
@@ -1048,10 +1048,9 @@ export function RecipeForm({
 
   // Kostprijs onvolledig: eigen regels (zelfde regelkosten als hierboven)
   // plus de status van gebruikte halfproducten, op elke diepte.
-  const costStatus = useMemo(
+  const costRows = useMemo(
     () =>
-      formCostStatus({
-        rows: rows.map((row, i) => ({
+        rows.map((row, i) => ({
           lineId: row.id ?? null,
           type: row.type,
           refId: row.refId,
@@ -1067,11 +1066,21 @@ export function RecipeForm({
               ? Boolean(halfproductCosts.get(row.refId)?.yieldQuantity)
               : undefined,
         })),
-        halfproductStatus: new Map(
-          [...halfproductCosts.entries()].map(([id, hp]) => [id, hp.costStatus]),
-        ),
-      }),
     [rows, lineCosts, unitsById, productPrices, halfproductCosts],
+  );
+  const halfproductStatus = useMemo(
+    () => new Map([...halfproductCosts.entries()].map(([id, hp]) => [id, hp.costStatus])),
+    [halfproductCosts],
+  );
+  const costStatus = useMemo(
+    () => formCostStatus({ rows: costRows, halfproductStatus }),
+    [costRows, halfproductStatus],
+  );
+  // Per regel: wat er aan déze regel (of het halfproduct erachter) ontbreekt,
+  // zodat je in de lijst ziet waar het probleem zit.
+  const lineIssues = useMemo<CostIssue[][]>(
+    () => costRows.map((r) => formCostStatus({ rows: [r], halfproductStatus }).issues),
+    [costRows, halfproductStatus],
   );
   const costIncomplete = !costStatus.isComplete;
 
@@ -2480,7 +2489,7 @@ export function RecipeForm({
                     </>
                   ) : (
                     <span className="text-muted">
-                      {costIncomplete ? "Kostprijs onvolledig" : "Kostprijs + marge, daarna btw"}
+                      {costIncomplete ? "Kostprijs onvolledig — zie de gemarkeerde regels bij Ingrediënten" : "Kostprijs + marge, daarna btw"}
                     </span>
                   )}
                 </div>
@@ -3116,6 +3125,7 @@ export function RecipeForm({
                       }
                       isDuplicate={duplicateIndexes.has(i)}
                       isIncomplete={incompleteLineIndexes.includes(i)}
+                      issues={lineIssues[i] ?? []}
                       companyId={referenceCompanyId}
                       searchOpen={searchUid === row.uid}
                       onSearchOpenChange={(open) => setSearchUid(open ? row.uid : null)}
@@ -3975,6 +3985,7 @@ function IngredientLine({
   conversionNote,
   isDuplicate,
   isIncomplete,
+  issues,
   companyId,
   currentUnit,
   searchOpen,
@@ -3999,6 +4010,7 @@ function IngredientLine({
   conversionNote?: string | null;
   isDuplicate: boolean;
   isIncomplete: boolean;
+  issues: CostIssue[];
   companyId: string | null;
   currentUnit: Unit | null;
   searchOpen: boolean;
@@ -4046,7 +4058,7 @@ function IngredientLine({
       className={`rounded-md border px-2 py-1.5 ${
         !isLinked && !isSearching
           ? "border-danger/40 bg-danger/5"
-          : isDuplicate
+          : isDuplicate || issues.length > 0
           ? "border-copper/50 bg-copper/5"
           : "border-border"
       }`}
@@ -4227,6 +4239,7 @@ function IngredientLine({
           )}
         </div>
       ) : null}
+      {isLinked && issues.length > 0 && <LineIssueList issues={issues} />}
 
       {expanded && (
         <div className="ml-4 mt-1.5 flex flex-wrap items-center gap-2">

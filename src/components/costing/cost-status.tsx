@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { TriangleAlert } from "lucide-react";
-import { describeIssue, type CostIssue, type CostStatus } from "@/lib/costing/status";
+import { describeIssue, ISSUE_LABEL, type CostIssue, type CostStatus } from "@/lib/costing/status";
+import { withReturnTo } from "@/lib/use-return-navigation";
 
 /** Klein label "Kostprijs onvolledig"; de tooltip noemt de regels. */
 export function CostIncompleteBadge({ status, className = "" }: { status: CostStatus | null | undefined; className?: string }) {
@@ -95,5 +96,72 @@ export function CostIssueList({ status, max = 20 }: { status: CostStatus | null 
         <p className="mt-1 text-xs text-muted">… en nog {status.issues.length - max} regel(s).</p>
       )}
     </div>
+  );
+}
+
+/**
+ * Onder één regel in het receptformulier: wat er aan deze regel ontbreekt.
+ * Bij een halfproduct staan ook de regels dieper in dat halfproduct, met een
+ * link naar het halfproduct waar de regel echt in staat.
+ */
+export function LineIssueList({ issues, max = 6 }: { issues: CostIssue[]; max?: number }) {
+  if (issues.length === 0) return null;
+  const shown = issues.slice(0, max);
+  return (
+    <ul className="ml-4 mt-1 space-y-0.5 rounded border border-copper/30 bg-copper/5 px-2 py-1 text-xs">
+      {shown.map((issue, i) => {
+        // Eerste element van het pad is het halfproduct op deze regel zelf.
+        const nested = issue.path.length > 0;
+        const deeper = issue.path.slice(1);
+        const where = nested
+          ? `In ${[...deeper, issue.recipe_name ?? issue.path[issue.path.length - 1]]
+              .filter((v, idx, arr) => arr.indexOf(v) === idx)
+              .join(" › ")}: `
+          : "";
+        const unit = issue.kind === "omrekening" && issue.unit_name ? ` (${issue.unit_name})` : "";
+        const what = nested ? `${issue.name ?? "regel zonder naam"}${unit} — ` : "";
+        const hint =
+          !nested && issue.kind === "omrekening"
+            ? ` — kies een andere eenheid of vul bij het ingrediënt een omrekening in`
+            : "";
+        const href = nested
+          ? issue.recipe_id
+            ? `/halfproducten/${issue.recipe_id}/bewerken`
+            : null
+          : issueHref(issue);
+        const linkText = nested
+          ? `${issue.recipe_name ?? "halfproduct"} openen →`
+          : issue.kind === "prijs" || issue.kind === "omrekening"
+            ? "ingrediënt openen →"
+            : "oplossen →";
+        return (
+          <li key={`${issue.line_id ?? i}-${i}`} className="flex flex-wrap items-baseline gap-x-2 text-copper">
+            <span className="flex items-baseline gap-1">
+              <TriangleAlert className="h-3 w-3 shrink-0 translate-y-0.5" />
+              <span>
+                {where}
+                {what}
+                {ISSUE_LABEL[issue.kind]}
+                {!nested && unit}
+                {hint}
+              </span>
+            </span>
+            {href && (
+              <Link
+                href={href}
+                target="_blank"
+                onClick={(e) => {
+                  e.currentTarget.href = withReturnTo(href);
+                }}
+                className="text-teal hover:underline"
+              >
+                {linkText}
+              </Link>
+            )}
+          </li>
+        );
+      })}
+      {issues.length > max && <li className="text-muted">… en nog {issues.length - max} regel(s)</li>}
+    </ul>
   );
 }
