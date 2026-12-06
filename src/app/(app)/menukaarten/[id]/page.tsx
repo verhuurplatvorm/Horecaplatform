@@ -568,6 +568,11 @@ export default function MenukaartWorkspacePage({
                             </>
                           )}
                           {canViewFinancial && (
+                            <th className="px-5 py-3 font-medium" title="Contributiemarge per portie: verkoopprijs excl. btw min kostprijs">
+                              Marge ex btw
+                            </th>
+                          )}
+                          {canViewFinancial && (
                             <th className="px-5 py-3 font-medium" title="Adviesverkoopprijs incl. btw bij het gewenste foodcost% van het gerecht">
                               Adviesprijs
                             </th>
@@ -589,6 +594,10 @@ export default function MenukaartWorkspacePage({
                               ? (item.cost / priceExcl) * 100
                               : null;
                           const advisedPrice = advisedPriceInclVat(item, vat);
+                          const margin =
+                            priceExcl && item.cost !== null && !costIncomplete
+                              ? priceExcl - item.cost
+                              : null;
                           return (
                             <tr
                               key={item.id}
@@ -709,6 +718,17 @@ export default function MenukaartWorkspacePage({
                               )}
                               {canViewFinancial && (
                                 <td className="px-5 py-3 tabular">
+                                  {margin !== null ? (
+                                    <span className={margin < 0 ? "text-danger" : ""}>
+                                      € {margin.toFixed(2)}
+                                    </span>
+                                  ) : (
+                                    <span className="text-muted">—</span>
+                                  )}
+                                </td>
+                              )}
+                              {canViewFinancial && (
+                                <td className="px-5 py-3 tabular">
                                   {advisedPrice !== null ? (
                                     <span
                                       title={`Bij ${targetFoodcostPct(item)}% foodcost`}
@@ -761,7 +781,7 @@ export default function MenukaartWorkspacePage({
                         {selectedItems.length === 0 && (
                           <tr>
                             <td
-                              colSpan={6}
+                              colSpan={8}
                               className="px-5 py-6 text-center text-muted"
                             >
                               Nog geen gerechten in deze map.
