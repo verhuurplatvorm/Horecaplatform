@@ -30,6 +30,7 @@ import { useCompanyScope } from "@/components/company-context";
 import { usePermissions } from "@/components/permissions/permissions-context";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import { PageActions } from "@/components/layout/page-actions";
 import { withReturnTo } from "@/lib/use-return-navigation";
 import { useStoredFlag } from "@/lib/use-stored-flag";
 import Link from "next/link";
@@ -451,28 +452,46 @@ export default function MenuDetailPage({
 
   return (
     <>
-      <Topbar title="Menu's & buffetten" />
+      <Topbar title={menu.name} />
       <main className="max-w-7xl space-y-4 px-6 pb-6">
-        {/* Vaste kop: naam, personen en kostprijs blijven in beeld. */}
-        <div className="sticky top-[calc(var(--app-header-h,0px)+3rem)] z-20 -mx-6 border-b border-border bg-background px-6 pb-1 pt-2">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-base font-semibold">{menu.name}</p>
-              <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted">
-                <span>{menu.category ?? "geen categorie"}</span>
-                <span>{menu.menu_type ?? "menu"}</span>
-                <span className="rounded-full bg-teal/10 px-2 py-0.5 text-teal">
-                  {menu.status}
-                </span>
-                {canViewFinancial && costPerPerson !== null && (
-                  <span className={costIncomplete ? "text-muted" : "font-medium text-foreground"}>
-                    {costIncomplete ? "bekende kosten " : ""}€ {costPerPerson.toFixed(2)} p.p.
-                  </span>
-                )}
-                {canViewFinancial && <CostIncompleteBadge status={costStatus} />}
-              </p>
+        {/* Personen + opslaan rechtsboven in de titelbalk. */}
+        <PageActions>
+          <label className="flex items-center gap-1.5 rounded-md border border-teal bg-teal/5 px-2 py-0.5">
+            <Users className="h-3.5 w-3.5 text-teal" />
+            <span className="text-xs text-muted">Personen</span>
+            <input
+              type="number"
+              min="1"
+              value={menu.person_count}
+              onChange={(e) => {
+                const n = Math.max(1, Number(e.target.value) || 1);
+                setMenu({ ...menu, person_count: n });
+              }}
+              onBlur={(e) => saveMenu({ person_count: Math.max(1, Number(e.target.value) || 1) })}
+              className="w-14 rounded border border-border bg-surface px-1.5 py-0 text-sm tabular"
+            />
+          </label>
+          <Button size="sm" onClick={() => saveMenu({ name: menu.name })} disabled={saving}>
+            <Save className="h-3.5 w-3.5" />
+            {saving ? "Opslaan…" : "Opslaan"}
+          </Button>
+        </PageActions>
+
+        {/* Vaste kop: kenmerken, gewicht, tabbladen en acties blijven in beeld. */}
+        <div className="sticky top-[calc(var(--app-header-h,0px)+3rem)] z-20 -mx-6 border-b border-border bg-background px-6 pt-1.5">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
+            <span>{menu.category ?? "geen categorie"}</span>
+            <span>{menu.menu_type ?? "menu"}</span>
+            <span className="rounded-full bg-teal/10 px-2 text-teal">{menu.status}</span>
+            {canViewFinancial && costPerPerson !== null && (
+              <span className={costIncomplete ? "" : "font-medium text-foreground"}>
+                {costIncomplete ? "bekende kosten " : ""}€ {costPerPerson.toFixed(2)} p.p.
+              </span>
+            )}
+            {canViewFinancial && <CostIncompleteBadge status={costStatus} />}
+            {lines.length > 0 && <span className="text-border">|</span>}
               {lines.length > 0 && (
-                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-sm">
+                <>
                   <span>
                     Gewicht p.p.{" "}
                     <strong
@@ -524,40 +543,17 @@ export default function MenuDetailPage({
                       ({countLines} regel{countLines === 1 ? "" : "s"} in stuks niet meegeteld)
                     </span>
                   )}
-                </div>
+                </>
               )}
-            </div>
-            <label className="flex items-center gap-2 rounded-md border border-teal bg-teal/5 px-2.5 py-1">
-              <Users className="h-4 w-4 text-teal" />
-              <span className="text-sm text-muted">Personen</span>
-              <input
-                type="number"
-                min="1"
-                value={menu.person_count}
-                onChange={(e) => {
-                  const n = Math.max(1, Number(e.target.value) || 1);
-                  setMenu({ ...menu, person_count: n });
-                }}
-                onBlur={(e) =>
-                  saveMenu({ person_count: Math.max(1, Number(e.target.value) || 1) })
-                }
-                className="w-16 rounded border border-border bg-surface px-2 py-0.5 text-sm tabular"
-              />
-            </label>
-            <Button size="sm" onClick={() => saveMenu({ name: menu.name })} disabled={saving}>
-              <Save className="h-4 w-4" />
-              {saving ? "Opslaan…" : "Opslaan"}
-            </Button>
           </div>
-
-          <div className="mt-1.5 flex flex-wrap items-end justify-between gap-2">
+          <div className="mt-0.5 flex flex-wrap items-end justify-between gap-2">
           <nav className="flex gap-1 overflow-x-auto">
             {TABS.map((t) => (
               <button
                 key={t.key}
                 onClick={() => setTab(t.key)}
                 className={cn(
-                  "whitespace-nowrap border-b-2 px-3 py-1.5 text-sm",
+                  "whitespace-nowrap border-b-2 px-3 py-1 text-sm",
                   tab === t.key
                     ? "border-teal font-medium text-teal"
                     : "border-transparent text-muted hover:text-foreground"
@@ -568,7 +564,7 @@ export default function MenuDetailPage({
             ))}
           </nav>
           {/* Altijd zichtbaar in de vaste kop. */}
-          <div className="flex flex-wrap gap-2 pb-1">
+          <div className="flex flex-wrap gap-1.5 pb-1">
             <MenuGramDistribution
               menuId={id}
               units={units}
@@ -600,7 +596,7 @@ export default function MenuDetailPage({
         {tab === "algemeen" && (
           <div className="space-y-4">
             <Card>
-              <CardHeader className={detailsOpen ? undefined : "pb-4"}>
+              <CardHeader className={detailsOpen ? undefined : "py-2"}>
                 <button
                   type="button"
                   onClick={toggleDetails}
