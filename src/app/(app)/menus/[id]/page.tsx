@@ -31,6 +31,7 @@ import { usePermissions } from "@/components/permissions/permissions-context";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { withReturnTo } from "@/lib/use-return-navigation";
+import { useStoredFlag } from "@/lib/use-stored-flag";
 import Link from "next/link";
 import { fetchEventMenuCostStatus } from "@/lib/recipes/costs";
 import type { CostStatus } from "@/lib/costing/status";
@@ -137,6 +138,9 @@ export default function MenuDetailPage({
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [addingLine, setAddingLine] = useState(false);
+  // "Gegevens" in-/uitklappen; standaard dicht zodra er regels zijn,
+  // de eigen keuze wordt onthouden.
+  const [detailsPref, setDetailsPref] = useStoredFlag("menu-details-open");
 
   const load = useCallback(async () => {
     const supabase = createClient();
@@ -324,6 +328,12 @@ export default function MenuDetailPage({
     load();
   }
 
+  const detailsOpen = detailsPref ?? lines.length === 0;
+  function toggleDetails() {
+    const next = !detailsOpen;
+    setDetailsPref(next);
+  }
+
   if (loading) {
     return (
       <>
@@ -442,12 +452,12 @@ export default function MenuDetailPage({
   return (
     <>
       <Topbar title="Menu's & buffetten" />
-      <main className="max-w-7xl space-y-4 p-6">
+      <main className="max-w-7xl space-y-4 px-6 pb-6">
         {/* Vaste kop: naam, personen en kostprijs blijven in beeld. */}
-        <div className="sticky top-[calc(var(--app-header-h,0px)+4rem)] z-20 -mx-6 border-b border-border bg-background px-6 pb-3 pt-4">
+        <div className="sticky top-[calc(var(--app-header-h,0px)+3rem)] z-20 -mx-6 border-b border-border bg-background px-6 pb-1 pt-2">
           <div className="flex flex-wrap items-center gap-3">
             <div className="min-w-0 flex-1">
-              <p className="truncate text-lg font-semibold">{menu.name}</p>
+              <p className="truncate text-base font-semibold">{menu.name}</p>
               <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted">
                 <span>{menu.category ?? "geen categorie"}</span>
                 <span>{menu.menu_type ?? "menu"}</span>
@@ -462,7 +472,7 @@ export default function MenuDetailPage({
                 {canViewFinancial && <CostIncompleteBadge status={costStatus} />}
               </p>
               {lines.length > 0 && (
-                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-sm">
                   <span>
                     Gewicht p.p.{" "}
                     <strong
@@ -517,7 +527,7 @@ export default function MenuDetailPage({
                 </div>
               )}
             </div>
-            <label className="flex items-center gap-2 rounded-md border border-teal bg-teal/5 px-3 py-1.5">
+            <label className="flex items-center gap-2 rounded-md border border-teal bg-teal/5 px-2.5 py-1">
               <Users className="h-4 w-4 text-teal" />
               <span className="text-sm text-muted">Personen</span>
               <input
@@ -531,16 +541,16 @@ export default function MenuDetailPage({
                 onBlur={(e) =>
                   saveMenu({ person_count: Math.max(1, Number(e.target.value) || 1) })
                 }
-                className="w-20 rounded border border-border bg-surface px-2 py-1 text-sm tabular"
+                className="w-16 rounded border border-border bg-surface px-2 py-0.5 text-sm tabular"
               />
             </label>
-            <Button onClick={() => saveMenu({ name: menu.name })} disabled={saving}>
+            <Button size="sm" onClick={() => saveMenu({ name: menu.name })} disabled={saving}>
               <Save className="h-4 w-4" />
               {saving ? "Opslaan…" : "Opslaan"}
             </Button>
           </div>
 
-          <div className="mt-3 flex flex-wrap items-end justify-between gap-2">
+          <div className="mt-1.5 flex flex-wrap items-end justify-between gap-2">
           <nav className="flex gap-1 overflow-x-auto">
             {TABS.map((t) => (
               <button
@@ -590,9 +600,28 @@ export default function MenuDetailPage({
         {tab === "algemeen" && (
           <div className="space-y-4">
             <Card>
-              <CardHeader>
-                <CardTitle>Gegevens</CardTitle>
+              <CardHeader className={detailsOpen ? undefined : "pb-4"}>
+                <button
+                  type="button"
+                  onClick={toggleDetails}
+                  className="flex w-full items-center gap-1.5 text-left hover:text-teal"
+                >
+                  {detailsOpen ? (
+                    <ChevronDown className="h-4 w-4 text-muted" />
+                  ) : (
+                    <ChevronRight className="h-4 w-4 text-muted" />
+                  )}
+                  <CardTitle>Gegevens</CardTitle>
+                  {!detailsOpen && (
+                    <span className="truncate text-xs text-muted">
+                      {[menu.menu_type, menu.category, menu.service_date && new Date(menu.service_date).toLocaleDateString("nl-NL"), menu.status]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  )}
+                </button>
               </CardHeader>
+              {detailsOpen && (
               <CardContent className="grid gap-4 sm:grid-cols-2">
                 <Field label="Naam">
                   <input
@@ -747,6 +776,7 @@ export default function MenuDetailPage({
                   </Button>
                 </div>
               </CardContent>
+              )}
             </Card>
 
             <Card>

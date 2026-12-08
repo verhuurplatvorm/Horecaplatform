@@ -1,18 +1,26 @@
 "use client";
 
 import { createContext, useContext, useState } from "react";
+import { useStoredFlag } from "@/lib/use-stored-flag";
 import { usePathname } from "next/navigation";
 
 interface MobileNavContextValue {
   open: boolean;
   toggle: () => void;
   close: () => void;
+  /** Desktop: zijbalk ingeklapt tot alleen iconen (onthouden per apparaat). */
+  collapsed: boolean;
+  toggleCollapsed: () => void;
 }
+
+const COLLAPSE_KEY = "sidebar-collapsed";
 
 const MobileNavContext = createContext<MobileNavContextValue>({
   open: false,
   toggle: () => {},
   close: () => {},
+  collapsed: false,
+  toggleCollapsed: () => {},
 });
 
 /**
@@ -22,6 +30,9 @@ const MobileNavContext = createContext<MobileNavContextValue>({
  */
 export function MobileNavProvider({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
+  const [storedCollapsed, setStoredCollapsed] = useStoredFlag(COLLAPSE_KEY);
+  const collapsed = storedCollapsed ?? false;
+  const toggleCollapsed = () => setStoredCollapsed(!collapsed);
   // Sluit het menu automatisch zodra de route wijzigt (na een klik op een
   // link) — afgeleid tijdens render in plaats van via een effect, zodat
   // er geen extra render-cyclus nodig is.
@@ -34,7 +45,13 @@ export function MobileNavProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <MobileNavContext.Provider
-      value={{ open, toggle: () => setOpen((o) => !o), close: () => setOpen(false) }}
+      value={{
+        open,
+        toggle: () => setOpen((o) => !o),
+        close: () => setOpen(false),
+        collapsed,
+        toggleCollapsed,
+      }}
     >
       {children}
     </MobileNavContext.Provider>

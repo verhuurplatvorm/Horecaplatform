@@ -31,7 +31,7 @@ export function TopTabBar() {
 
   if (loading || visibleTabs.length === 0) {
     return (
-      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-surface px-3 md:px-4">
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border bg-surface px-3 md:px-4">
         <button
           onClick={toggle}
           className="rounded-md p-1.5 text-muted hover:bg-background md:hidden"
@@ -46,7 +46,7 @@ export function TopTabBar() {
   }
 
   return (
-    <div className="flex h-12 shrink-0 items-center gap-1 border-b border-border bg-surface px-3 md:px-4">
+    <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border bg-surface px-3 md:px-4">
       <button
         onClick={toggle}
         className="mr-1 shrink-0 rounded-md p-1.5 text-muted hover:bg-background md:hidden"

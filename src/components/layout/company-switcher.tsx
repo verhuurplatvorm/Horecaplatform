@@ -51,7 +51,7 @@ export function CompanySwitcher() {
     <div className="relative" ref={ref}>
       <button
         onClick={() => setOpen((o) => !o)}
-        className="flex h-10 items-center gap-2 rounded-md border border-border bg-surface px-3 text-sm font-medium text-foreground hover:bg-background"
+        className="flex h-8 items-center gap-2 rounded-md border border-border bg-surface px-3 text-sm font-medium text-foreground hover:bg-background"
       >
         {scope.mode === "group" ? (
           <LayoutGrid className="h-4 w-4 text-teal" />

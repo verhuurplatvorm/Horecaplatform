@@ -51,7 +51,7 @@ export function LogoutButton() {
         type="button"
         onClick={() => void logout()}
         disabled={busy}
-        className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm text-foreground hover:border-danger/40 hover:bg-danger/5 hover:text-danger disabled:opacity-50"
+        className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1 text-sm text-foreground hover:border-danger/40 hover:bg-danger/5 hover:text-danger disabled:opacity-50"
         title="Uitloggen"
       >
         <LogOut className="h-4 w-4" />

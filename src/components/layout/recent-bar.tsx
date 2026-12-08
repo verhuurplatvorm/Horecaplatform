@@ -199,7 +199,7 @@ export function RecentBar() {
   if (!visible || items.length === 0) return null;
 
   return (
-    <div className="flex items-center gap-2 overflow-x-auto border-b border-border bg-surface px-4 py-1.5 text-sm print:hidden md:px-6">
+    <div className="flex items-center gap-2 overflow-x-auto border-b border-border bg-surface px-4 py-1 text-xs print:hidden md:px-6">
       <span className="flex shrink-0 items-center gap-1 text-xs text-muted">
         <History className="h-3.5 w-3.5" />
         Recent
@@ -212,7 +212,7 @@ export function RecentBar() {
             key={i.key}
             href={i.href}
             title={`${KIND_LABEL[i.kind]}: ${i.name}`}
-            className={`flex max-w-[14rem] shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 ${
+            className={`flex max-w-[14rem] shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 ${
               current
                 ? "border-teal bg-teal/10 text-teal"
                 : "border-border bg-background text-foreground hover:border-teal/50"
