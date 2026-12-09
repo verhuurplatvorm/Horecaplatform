@@ -288,6 +288,20 @@ export type EventMenuFolder = {
   created_at: string;
 };
 
+export type EventParty = {
+  id: string;
+  group_id: string;
+  company_id: string | null;
+  name: string;
+  service_date: string | null;
+  notes: string | null;
+  status: string;
+  archived_at: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export type EventMenu = {
   id: string;
   group_id: string;
@@ -297,6 +311,9 @@ export type EventMenu = {
   folder_id?: string | null;
   /** Gearchiveerd: niet meer in Actueel/mappen, wel in Archief. */
   archived_at?: string | null;
+  /** Onderdeel van een samengestelde partij. */
+  party_id?: string | null;
+  party_sort?: number;
   description: string | null;
   category: string | null;
   menu_type: string | null;
@@ -1016,6 +1033,12 @@ export type Database = {
         Row: EventMenuFolder;
         Insert: Partial<EventMenuFolder> & { group_id: string; name: string };
         Update: Partial<EventMenuFolder>;
+        Relationships: [];
+      };
+      event_parties: {
+        Row: EventParty;
+        Insert: Partial<EventParty> & { group_id: string; name: string };
+        Update: Partial<EventParty>;
         Relationships: [];
       };
       event_menus: {

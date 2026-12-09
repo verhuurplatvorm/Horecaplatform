@@ -489,6 +489,14 @@ export default function MenuDetailPage({
             {menu.archived_at && (
               <span className="rounded-full bg-copper/10 px-2 text-copper">gearchiveerd</span>
             )}
+            {menu.party_id && (
+              <Link
+                href={`/menus/partijen/${menu.party_id}`}
+                className="rounded-full bg-navy/10 px-2 font-medium text-navy hover:underline"
+              >
+                onderdeel van partij →
+              </Link>
+            )}
             {canViewFinancial && costPerPerson !== null && (
               <span className={costIncomplete ? "" : "font-medium text-foreground"}>
                 {costIncomplete ? "bekende kosten " : ""}€ {costPerPerson.toFixed(2)} p.p.

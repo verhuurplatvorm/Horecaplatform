@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { getCurrentGroupId } from "@/lib/supabase/current-group";
 import { cn } from "@/lib/utils";
 import { Topbar } from "@/components/layout/topbar";
+import { MenusTabs } from "@/components/menus/menus-tabs";
 import { Button } from "@/components/ui/button";
 import { ConfigurableTable } from "@/components/ui/configurable-table";
 import { useCompanyScope } from "@/components/company-context";
@@ -75,7 +76,8 @@ export default function MenusPage() {
       const companyName = new Map((companies ?? []).map((c) => [c.id, c.name]));
 
       // 1. Menu's direct tonen (snel); kostprijs volgt in één verzoek.
-      const base: MenuRow[] = (menus as EventMenu[]).map((m) => {
+      // Onderdelen van een samengestelde partij staan bij die partij.
+      const base: MenuRow[] = (menus as EventMenu[]).filter((m) => !m.party_id).map((m) => {
         const sales = menuSales({
           personCount: m.person_count,
           minPersons: m.min_persons ?? null,
@@ -281,6 +283,9 @@ export default function MenusPage() {
   return (
     <>
       <Topbar title="Menu's & buffetten" />
+      <div className="px-4 pt-3 md:px-6">
+        <MenusTabs />
+      </div>
       <main className="grid grid-cols-1 gap-4 p-4 md:grid-cols-[230px_1fr] md:p-6">
         <Card className="h-fit">
           <CardContent className="p-2">
