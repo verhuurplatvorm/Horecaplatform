@@ -738,6 +738,24 @@ export function RecipeForm({
     [productPrices, halfproductCosts, gramUnitId],
   );
 
+  // Stuks-regel → "≈ 61 gram" (of ml), uit gewicht per stuk van het
+  // ingrediënt/halfproduct of de schatting van de kok.
+  function pieceMeasureLabel(row: IngredientRow): string | null {
+    const qty = parseFloat(row.quantity);
+    const u = row.unitId ? unitsById.get(row.unitId) : null;
+    if (!(qty > 0) || u?.dimension !== "aantal") return null;
+    const b = weightBridge(row);
+    const bu = b?.avgUnitId ? unitsById.get(b.avgUnitId) : null;
+    if (b?.avgUnitQuantity && bu && (bu.dimension === "gewicht" || bu.dimension === "inhoud")) {
+      const net = "netUnitQuantity" in b && b.netUnitQuantity ? Number(b.netUnitQuantity) : null;
+      const per = net ?? Number(b.avgUnitQuantity);
+      return `≈ ${formatAmount(qty * (u.factor_to_base || 1) * per, bu.name, 1)}${net ? " bruikbaar" : ""}`;
+    }
+    const est = Number((stukEstimates[row.uid] ?? "").replace(",", "."));
+    if (est > 0) return `≈ ${formatAmount(est, "gram", 1)} (geschat)`;
+    return null;
+  }
+
   const yieldLines = useMemo(() => {
     const targetUnit = baseUnitId ? unitsById.get(baseUnitId) : null;
     const out: { uid: string; name: string; value: number | null; approx: boolean; needsEstimate: boolean; stuk?: boolean }[] = [];
@@ -3104,6 +3122,7 @@ export function RecipeForm({
                     <IngredientLine
                       key={row.uid}
                       row={row}
+                      pieceMeasure={pieceMeasureLabel(row)}
                       units={unitsForDimension(
                         row.baseUnitId,
                         row.type === "ingrediënt" ? row.refId : null,
@@ -4006,6 +4025,7 @@ function IngredientLine({
   supplierLabel,
   isProvisional = false,
   conversionNote,
+  pieceMeasure,
   isDuplicate,
   isIncomplete,
   issues,
@@ -4031,6 +4051,8 @@ function IngredientLine({
   supplierLabel?: string | null;
   isProvisional?: boolean;
   conversionNote?: string | null;
+  /** Stuks-regel: calculatiegewicht of -inhoud, bv. "≈ 61 gram". */
+  pieceMeasure?: string | null;
   isDuplicate: boolean;
   isIncomplete: boolean;
   issues: CostIssue[];
@@ -4206,6 +4228,7 @@ function IngredientLine({
       {isLinked ||
       (isLinked && (purchasePrice != null || packagingDescription)) ||
       conversionNote ||
+      pieceMeasure ||
       isDuplicate ? (
         <div className="ml-4 mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted">
           {isLinked && (row.type === "halfproduct" || row.type === "ingrediënt") && (
@@ -4244,6 +4267,11 @@ function IngredientLine({
               {packagingDescription ?? "onbekende verpakking"}
               {canViewFinancial && purchasePrice != null && ` · € ${purchasePrice.toFixed(2)} inkoop`}
               {canViewFinancial && pricePerUnit !== null && ` · ${formatUnitPrice(pricePerUnit, unitName ?? "eenh.")}`}
+            </span>
+          )}
+          {pieceMeasure && (
+            <span className="font-medium text-foreground" title="Calculatiegewicht van deze stuks-regel; telt mee in het totaalgewicht">
+              {pieceMeasure}
             </span>
           )}
           {conversionNote && (
