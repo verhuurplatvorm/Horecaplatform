@@ -3,6 +3,8 @@
 import { Fragment, use, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  Archive,
+  ArchiveRestore,
   ArrowDown,
   ArrowUp,
   ChevronDown,
@@ -484,6 +486,9 @@ export default function MenuDetailPage({
             <span>{menu.category ?? "geen categorie"}</span>
             <span>{menu.menu_type ?? "menu"}</span>
             <span className="rounded-full bg-teal/10 px-2 text-teal">{menu.status}</span>
+            {menu.archived_at && (
+              <span className="rounded-full bg-copper/10 px-2 text-copper">gearchiveerd</span>
+            )}
             {canViewFinancial && costPerPerson !== null && (
               <span className={costIncomplete ? "" : "font-medium text-foreground"}>
                 {costIncomplete ? "bekende kosten " : ""}€ {costPerPerson.toFixed(2)} p.p.
@@ -766,7 +771,21 @@ export default function MenuDetailPage({
                     Kopieert onderdelen, regels, opties en toeslagen; het origineel blijft ongewijzigd.
                   </p>
                 </div>
-                <div className="border-t border-border pt-3 sm:col-span-2">
+                <div className="flex flex-wrap gap-2 border-t border-border pt-3 sm:col-span-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() =>
+                      void saveMenu({ archived_at: menu.archived_at ? null : new Date().toISOString() })
+                    }
+                  >
+                    {menu.archived_at ? (
+                      <ArchiveRestore className="h-3.5 w-3.5" />
+                    ) : (
+                      <Archive className="h-3.5 w-3.5" />
+                    )}
+                    {menu.archived_at ? "Terugzetten uit archief" : "Archiveren"}
+                  </Button>
                   <Button variant="danger" size="sm" onClick={() => void deleteMenu()}>
                     <Trash2 className="h-3.5 w-3.5" />
                     Menu verwijderen

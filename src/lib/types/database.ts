@@ -295,6 +295,8 @@ export type EventMenu = {
   name: string;
   /** Map in het overzicht; null = "Actueel". */
   folder_id?: string | null;
+  /** Gearchiveerd: niet meer in Actueel/mappen, wel in Archief. */
+  archived_at?: string | null;
   description: string | null;
   category: string | null;
   menu_type: string | null;

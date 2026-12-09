@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { FileSpreadsheet, FolderInput, FolderPlus, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, FileSpreadsheet, FolderInput, FolderPlus, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { getCurrentGroupId } from "@/lib/supabase/current-group";
 import { cn } from "@/lib/utils";
@@ -23,6 +23,7 @@ import type { EventMenuCharge } from "@/lib/types/database";
 /** "Actueel" = menu's zonder map (standaard in beeld). */
 const ACTUEEL = "__actueel__";
 const ALLE = "__alle__";
+const ARCHIEF = "__archief__";
 
 interface MenuRow extends EventMenu {
   companyName: string | null;
@@ -152,11 +153,47 @@ export default function MenusPage() {
           )
         : rows;
     }
-    if (activeFolder === ALLE) return rows;
-    if (activeFolder === ACTUEEL) return rows.filter((r) => !r.folder_id);
-    return rows.filter((r) => r.folder_id === activeFolder);
+    if (activeFolder === ARCHIEF) return rows.filter((r) => r.archived_at);
+    const live = rows.filter((r) => !r.archived_at);
+    if (activeFolder === ALLE) return live;
+    if (activeFolder === ACTUEEL) return live.filter((r) => !r.folder_id);
+    return live.filter((r) => r.folder_id === activeFolder);
   }, [rows, searching, q, activeFolder, folderName]);
-  const countIn = (id: string | null) => rows.filter((r) => (r.folder_id ?? null) === id).length;
+  const countIn = (id: string | null) =>
+    rows.filter((r) => !r.archived_at && (r.folder_id ?? null) === id).length;
+  const archivedCount = rows.filter((r) => r.archived_at).length;
+
+  /** Geselecteerde menu's archiveren of terugzetten. */
+  async function archiveSelected(archive: boolean) {
+    const ids = [...selectedIds];
+    if (ids.length === 0) return;
+    setBusy(true);
+    const archived_at = archive ? new Date().toISOString() : null;
+    const { error } = await createClient().from("event_menus").update({ archived_at }).in("id", ids);
+    setBusy(false);
+    if (error) return window.alert((archive ? "Archiveren" : "Terugzetten") + " mislukt: " + error.message);
+    setRows((prev) => prev.map((r) => (ids.includes(r.id) ? { ...r, archived_at } : r)));
+    setSelectedIds(new Set());
+  }
+
+  /** Geselecteerde menu's definitief verwijderen (met regels en nacalculatie). */
+  async function deleteSelected() {
+    const ids = [...selectedIds];
+    if (ids.length === 0) return;
+    const names = rows.filter((r) => ids.includes(r.id)).map((r) => r.name);
+    if (
+      !window.confirm(
+        `${ids.length} menu('s) definitief verwijderen?\n\n${names.slice(0, 10).join("\n")}${names.length > 10 ? "\n…" : ""}\n\nDe samenstelling en nacalculatie gaan ook weg; dit kan niet ongedaan worden. Gerechten, halfproducten en ingrediënten blijven bestaan.\n\nLiever bewaren? Kies dan Archiveren.`,
+      )
+    )
+      return;
+    setBusy(true);
+    const { error } = await createClient().from("event_menus").delete().in("id", ids);
+    setBusy(false);
+    if (error) return window.alert("Verwijderen mislukt: " + error.message);
+    setRows((prev) => prev.filter((r) => !ids.includes(r.id)));
+    setSelectedIds(new Set());
+  }
 
   async function addFolder(): Promise<string | null> {
     const name = window.prompt("Naam van de nieuwe map (bv. Afgelopen evenementen 2026):");
@@ -283,7 +320,10 @@ export default function MenusPage() {
                 </span>
               </div>
             ))}
-            {navItem(ALLE, "Alle menu's", rows.length)}
+            {navItem(ALLE, "Alle menu's", rows.length - archivedCount)}
+            <div className="mt-1 border-t border-border pt-1">
+              {navItem(ARCHIEF, "Archief", archivedCount)}
+            </div>
             {folders.length === 0 && (
               <p className="px-2 py-3 text-xs text-muted">
                 Zet afgelopen menu&apos;s in een map: vink ze aan en kies &quot;Verplaatsen naar&quot;. Ze
@@ -346,6 +386,25 @@ export default function MenusPage() {
               </select>
             </label>
           )}
+          {selectedIds.size > 0 && (
+            <div className="flex items-center gap-2">
+              {[...selectedIds].some((id) => rows.find((r) => r.id === id)?.archived_at) ? (
+                <Button variant="secondary" size="sm" disabled={busy} onClick={() => void archiveSelected(false)}>
+                  <ArchiveRestore className="h-3.5 w-3.5" />
+                  Terugzetten
+                </Button>
+              ) : (
+                <Button variant="secondary" size="sm" disabled={busy} onClick={() => void archiveSelected(true)}>
+                  <Archive className="h-3.5 w-3.5" />
+                  Archiveren
+                </Button>
+              )}
+              <Button variant="danger" size="sm" disabled={busy} onClick={() => void deleteSelected()}>
+                <Trash2 className="h-3.5 w-3.5" />
+                Verwijderen
+              </Button>
+            </div>
+          )}
         </div>
         {searching && (
           <p className="text-xs text-muted">
@@ -391,7 +450,8 @@ export default function MenusPage() {
               key: "map",
               label: "Map",
               width: 150,
-              value: (r) => (r.folder_id ? (folderName.get(r.folder_id) ?? "") : "Actueel"),
+              value: (r) =>
+                r.archived_at ? "Archief" : r.folder_id ? (folderName.get(r.folder_id) ?? "") : "Actueel",
             },
             {
               key: "pers",
