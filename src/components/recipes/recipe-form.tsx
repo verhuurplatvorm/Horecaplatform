@@ -1,7 +1,7 @@
 "use client";
 
 import { formatAmount, largerUnitHint } from "@/lib/units/format";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useReturnNavigation, withReturnTo } from "@/lib/use-return-navigation";
 import Link from "next/link";
@@ -343,6 +343,8 @@ export function RecipeForm({
         baseUnitId: string | null;
         pieceQuantity: number | null;
         pieceUnitId: string | null;
+        /** Gewicht van 1 stuk in gram: ingevuld, of berekend uit de ingrediënten. Alleen voor gewicht/opbrengst. */
+        pieceWeightG: number | null;
         allergensContains: string[];
         allergensTraces: string[];
         nutritionTotals: Record<string, number>;
@@ -527,7 +529,7 @@ export function RecipeForm({
   async function loadHalfproductCost(recipeId: string) {
     if (!referenceCompanyId) return;
     const supabase = createClient();
-    const [{ data: cost }, { data: recipe }, { data: allergens }, { data: nutrition }, { data: status }] =
+    const [{ data: cost }, { data: recipe }, { data: allergens }, { data: nutrition }, { data: status }, { data: pieceWeight }] =
       await Promise.all([
         supabase.rpc("calculate_recipe_cost", {
           p_recipe_id: recipeId,
@@ -544,6 +546,7 @@ export function RecipeForm({
           p_company_id: referenceCompanyId,
           p_recipe_ids: [recipeId],
         }),
+        supabase.rpc("recipe_piece_weight_g", { p_recipe_id: recipeId }),
       ]);
     setHalfproductCosts((prev) =>
       new Map(prev).set(recipeId, {
@@ -552,6 +555,7 @@ export function RecipeForm({
         baseUnitId: recipe?.base_unit_id ?? null,
         pieceQuantity: recipe?.piece_quantity ?? null,
         pieceUnitId: recipe?.piece_unit_id ?? null,
+        pieceWeightG: Number(pieceWeight) > 0 ? Number(pieceWeight) : null,
         allergensContains: allergens?.bevat ?? [],
         allergensTraces: allergens?.sporen ?? [],
         nutritionTotals: nutrition ?? {},
@@ -715,6 +719,25 @@ export function RecipeForm({
   // worden 1 gram ≈ 1 ml gelijkgesteld (voor een verloren-% schatting, niet
   // voor kostprijzen van ingrediënten), en een stuks-regel gebruikt het
   // gram/ml-getal dat de kok zelf opgaf.
+  // Omrekening stuk ↔ gram voor gewicht en opbrengst: ingrediënten via hun
+  // gewicht per stuk; halfproducten via "1 stuk = …" of, als dat leeg is,
+  // het uit de ingrediënten berekende gewicht per stuk (bv. gekookt ei ≈ 61 g).
+  const gramUnitId = useMemo(() => units.find((u) => u.key === "g")?.id ?? null, [units]);
+  const weightBridge = useCallback(
+    (row: { type: string; refId: string | null }) => {
+      if (!row.refId) return null;
+      if (row.type === "ingrediënt") return productPrices.get(row.refId) ?? null;
+      if (row.type === "halfproduct") {
+        const hp = halfproductCosts.get(row.refId);
+        if (!hp) return null;
+        if (hp.pieceQuantity && hp.pieceUnitId) return { avgUnitQuantity: hp.pieceQuantity, avgUnitId: hp.pieceUnitId };
+        if (hp.pieceWeightG && gramUnitId) return { avgUnitQuantity: hp.pieceWeightG, avgUnitId: gramUnitId };
+      }
+      return null;
+    },
+    [productPrices, halfproductCosts, gramUnitId],
+  );
+
   const yieldLines = useMemo(() => {
     const targetUnit = baseUnitId ? unitsById.get(baseUnitId) : null;
     const out: { uid: string; name: string; value: number | null; approx: boolean; needsEstimate: boolean; stuk?: boolean }[] = [];
@@ -727,7 +750,7 @@ export function RecipeForm({
         out.push({ uid: row.uid, name: row.refName ?? "regel", value: null, approx: false, needsEstimate: false });
         continue;
       }
-      const bridge = row.type === "ingrediënt" && row.refId ? productPrices.get(row.refId) : null;
+      const bridge = weightBridge(row);
       const exact = convertQuantity(qty, rowUnit, targetUnit, bridge, unitsById);
       if (exact !== null) {
         out.push({ uid: row.uid, name: row.refName ?? "regel", value: exact, approx: false, needsEstimate: false });
@@ -758,7 +781,7 @@ export function RecipeForm({
       out.push({ uid: row.uid, name: row.refName ?? "regel", value: null, approx: false, needsEstimate: false });
     }
     return out;
-  }, [rows, baseUnitId, unitsById, productPrices, stukEstimates]);
+  }, [rows, baseUnitId, unitsById, stukEstimates, weightBridge]);
 
   const computedYieldFromIngredients = useMemo(() => {
     const known = yieldLines.filter((l) => l.value !== null);
@@ -800,12 +823,12 @@ export function RecipeForm({
       const qty = parseFloat(row.quantity);
       const rowUnit = row.unitId ? unitsById.get(row.unitId) : null;
       if (!Number.isFinite(qty) || !rowUnit) continue;
-      const bridge = row.type === "ingrediënt" && row.refId ? productPrices.get(row.refId) : null;
+      const bridge = weightBridge(row);
       const v = convertQuantity(qty, rowUnit, target, bridge, unitsById) ?? approximateMeasure(qty, rowUnit, target);
       if (v !== null) total += v;
     }
     return total > 0 ? { total, unitName: target.name } : null;
-  }, [rows, units, unitsById, productPrices]);
+  }, [rows, units, unitsById, weightBridge]);
 
   // Bestaand halfproduct waarvan de opbrengst al gelijk is aan de som van de
   // ingrediënten: dat is gewoon "automatisch". Dat tonen we ook zo, zodat de

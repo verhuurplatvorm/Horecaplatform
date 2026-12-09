@@ -2188,6 +2188,10 @@ export type Database = {
         };
         Returns: number;
       };
+      recipe_piece_weight_g: {
+        Args: { p_recipe_id: string; p_depth?: number };
+        Returns: number | null;
+      };
     };
   };
 }
