@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ComboInput } from "@/components/ui/combo-input";
 import { Card, CardContent } from "@/components/ui/card";
 import { createClient } from "@/lib/supabase/client";
 import { useCompanyScope } from "@/components/company-context";
@@ -17,6 +18,8 @@ interface Hit {
   /** Partijgerecht: standaardportie p.p. in de capaciteitseenheid. */
   partyPortion?: number | null;
   partyUnitId?: string | null;
+  /** Ingrediënt: leverancier(s), voorkeursleverancier eerst. */
+  supplier?: string | null;
 }
 
 /**
@@ -46,6 +49,8 @@ export function MenuLineForm({
   const [isFixed, setIsFixed] = useState(false);
   const [sectionName, setSectionName] = useState("");
   const [note, setNote] = useState("");
+  // Keuzelijst onderdelen: eerst die van dit menu, dan die uit andere menu's.
+  const [sectionOptions, setSectionOptions] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   // Prijs van het gekozen item, zodat je meteen ziet wat een regel kost
   // voordat je 'm toevoegt. Komt uit dezelfde bronnen als elders.
@@ -64,6 +69,19 @@ export function MenuLineForm({
       .eq("id", id)
       .maybeSingle()
       .then(({ data }) => setPersonCount(data?.person_count ?? 1));
+    supabase
+      .from("event_menu_sections")
+      .select("name, menu_id")
+      .limit(2000)
+      .then(({ data }) => {
+        const rows = (data ?? []) as { name: string; menu_id: string }[];
+        const own = rows.filter((r) => r.menu_id === id).map((r) => r.name);
+        const other = rows
+          .filter((r) => r.menu_id !== id)
+          .map((r) => r.name)
+          .sort((a, b) => a.localeCompare(b, "nl"));
+        setSectionOptions([...own, ...other]);
+      });
   }, [id]);
 
   // Prijs per basiseenheid van het gekozen item ophalen.
@@ -133,7 +151,9 @@ export function MenuLineForm({
           .limit(10),
         supabase
           .from("products")
-          .select("id, name, custom_name, base_unit_id")
+          .select(
+            "id, name, custom_name, base_unit_id, preferred_supplier_id, supplier_products(supplier_id, valid_to, suppliers(name))",
+          )
           .ilike("name", `%${query.trim()}%`)
           .limit(10),
       ]);
@@ -152,6 +172,7 @@ export function MenuLineForm({
           name: p.custom_name?.trim() || p.name,
           kind: "ingrediënt" as const,
           baseUnitId: p.base_unit_id,
+          supplier: supplierLabel(p),
         })),
       ]);
     }, 250);
@@ -241,7 +262,12 @@ export function MenuLineForm({
                       className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-background"
                     >
                       <span className="truncate">{h.name}</span>
-                      <span className="ml-2 shrink-0 text-xs text-muted">{h.kind}</span>
+                      <span className="ml-2 shrink-0 text-right text-xs text-muted">
+                        {h.supplier && (
+                          <span className="mr-2 font-medium text-copper">{h.supplier}</span>
+                        )}
+                        {h.kind}
+                      </span>
                     </button>
                   ))}
                   {hits.length === 0 && (
@@ -265,6 +291,12 @@ export function MenuLineForm({
                   </div>
                   <p className="mt-0.5 text-xs text-muted">
                     {selected.kind}
+                    {selected.supplier && (
+                      <>
+                        {" · "}
+                        <span className="font-medium text-copper">{selected.supplier}</span>
+                      </>
+                    )}
                     {unitPrice !== null && priceUnitName && (
                       <>
                         {" · "}
@@ -357,11 +389,12 @@ export function MenuLineForm({
                     <label className="mb-1 block text-sm font-medium">
                       Onderdeel (optioneel)
                     </label>
-                    <input
+                    <ComboInput
                       value={sectionName}
-                      onChange={(e) => setSectionName(e.target.value)}
-                      placeholder="bv. Koud buffet"
-                      className="input"
+                      onChange={setSectionName}
+                      options={sectionOptions}
+                      placeholder="kies of typ, bv. Koud buffet"
+                      inputClassName="input"
                     />
                   </div>
                   <div className="sm:col-span-2">
@@ -398,4 +431,28 @@ export function MenuLineForm({
       </div>
     </>
   );
+}
+
+/** Leveranciersnaam voor in de zoeklijst: actuele prijzen, voorkeur eerst. */
+function supplierLabel(p: {
+  preferred_supplier_id?: string | null;
+  supplier_products?: unknown;
+}): string | null {
+  const rows = (Array.isArray(p.supplier_products) ? p.supplier_products : []) as {
+    supplier_id: string;
+    valid_to: string | null;
+    suppliers: { name: string } | { name: string }[] | null;
+  }[];
+  const names: string[] = [];
+  const sorted = [...rows]
+    .filter((r) => r.valid_to === null)
+    .sort((a, b) =>
+      a.supplier_id === p.preferred_supplier_id ? -1 : b.supplier_id === p.preferred_supplier_id ? 1 : 0,
+    );
+  for (const r of sorted) {
+    const sup = Array.isArray(r.suppliers) ? r.suppliers[0] : r.suppliers;
+    if (sup?.name && !names.includes(sup.name)) names.push(sup.name);
+  }
+  if (names.length === 0) return null;
+  return names.length > 2 ? `${names.slice(0, 2).join(", ")} +${names.length - 2}` : names.join(", ");
 }

@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Modal } from "@/components/ui/modal";
 import { MenuLineForm } from "@/components/menus/menu-line-form";
+import { ComboInput } from "@/components/ui/combo-input";
 import { MenuOrderList } from "@/components/menus/menu-order-list";
 import { MenuWorkList } from "@/components/menus/menu-work-list";
 import { PartyPlanSummary } from "@/components/menus/party-plan-summary";
@@ -999,16 +1000,12 @@ export default function MenuDetailPage({
                                     )}
                                   </td>
                                   <td className={cell}>
-                                    <input
-                                      defaultValue={l.section_name === "Overig" ? "" : l.section_name}
-                                      onBlur={(e) => {
-                                        const v = e.target.value.trim();
-                                        const current = l.section_name === "Overig" ? "" : l.section_name;
-                                        if (v !== current) updateSection(l.line_id, v);
-                                      }}
-                                      placeholder="onderdeel"
-                                      list="menu-secties"
-                                      className={`${ghost} w-24 text-sm text-muted`}
+                                    <SectionCell
+                                      key={`sec-${l.line_id}-${l.section_name}`}
+                                      initial={l.section_name === "Overig" ? "" : l.section_name}
+                                      options={sections.map((sec) => sec.name)}
+                                      onCommit={(v) => updateSection(l.line_id, v)}
+                                      inputClassName={`${ghost} border-border! text-sm text-muted`}
                                     />
                                   </td>
                                   <td className={`${cell} whitespace-nowrap`}>
@@ -1451,6 +1448,34 @@ export default function MenuDetailPage({
         </Modal>
       )}
     </>
+  );
+}
+
+/** Onderdeel in de tabel: kiezen uit de lijst of zelf typen, slaat op bij wijziging. */
+function SectionCell({
+  initial,
+  options,
+  onCommit,
+  inputClassName,
+}: {
+  initial: string;
+  options: string[];
+  onCommit: (v: string) => void;
+  inputClassName: string;
+}) {
+  const [value, setValue] = useState(initial);
+  return (
+    <ComboInput
+      value={value}
+      onChange={setValue}
+      options={options}
+      placeholder="onderdeel"
+      className="w-32"
+      inputClassName={inputClassName}
+      onCommit={(v) => {
+        if (v.trim() !== initial) onCommit(v.trim());
+      }}
+    />
   );
 }
 
