@@ -17,6 +17,7 @@ import {
 import { Topbar } from "@/components/layout/topbar";
 import { MenusTabs } from "@/components/menus/menus-tabs";
 import { PartyOrderList } from "@/components/menus/party-order-list";
+import { PartyStickersButton } from "@/components/menus/party-stickers";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useCompanyScope } from "@/components/company-context";
@@ -315,10 +316,19 @@ export default function PartyDetailPage({ params }: { params: Promise<{ id: stri
             <Card>
               <CardHeader className="flex flex-row items-center justify-between">
                 <CardTitle>Onderdelen</CardTitle>
+                <span className="flex gap-2">
+                {parts.length > 0 && (
+                  <PartyStickersButton
+                    size="sm"
+                    companyId={referenceCompanyId}
+                    menus={parts.map((p) => ({ id: p.id, partyName: party.name, date: party.service_date ?? p.service_date }))}
+                  />
+                )}
                 <Button size="sm" onClick={() => void openAdd()}>
                   <Plus className="h-3.5 w-3.5" />
                   Onderdeel toevoegen
                 </Button>
+                </span>
               </CardHeader>
               <CardContent className="p-0">
                 {adding && (

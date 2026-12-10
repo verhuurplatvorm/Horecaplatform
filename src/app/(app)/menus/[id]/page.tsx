@@ -22,6 +22,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Modal } from "@/components/ui/modal";
 import { MenuLineForm } from "@/components/menus/menu-line-form";
 import { ComboInput } from "@/components/ui/combo-input";
+import { PartyStickersButton } from "@/components/menus/party-stickers";
 import { MenuOrderList } from "@/components/menus/menu-order-list";
 import { MenuWorkList } from "@/components/menus/menu-work-list";
 import { PartyPlanSummary } from "@/components/menus/party-plan-summary";
@@ -586,6 +587,11 @@ export default function MenuDetailPage({
                 setTab("algemeen");
                 void load();
               }}
+            />
+            <PartyStickersButton
+              size="sm"
+              companyId={referenceCompanyId}
+              menus={[{ id, partyName: menu.name, date: menu.service_date }]}
             />
             <Link href={`/menus/${id}/importeren`}>
               <Button variant="secondary" size="sm">
