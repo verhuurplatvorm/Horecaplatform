@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Archive, ArchiveRestore, FileSpreadsheet, FolderInput, FolderPlus, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Copy, FileSpreadsheet, FolderInput, FolderPlus, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { getCurrentGroupId } from "@/lib/supabase/current-group";
 import { cn } from "@/lib/utils";
@@ -344,7 +344,13 @@ export default function MenusPage() {
             Stel een menu, buffet of arrangement samen en reken het automatisch door op
             het aantal personen — tot en met de productiewerklijst en de bestellijst.
           </p>
-          <div className="flex shrink-0 gap-2">
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <Link href="/menus/nieuw?kopie=1">
+              <Button variant="secondary">
+                <Copy className="h-4 w-4" />
+                Kopiëren uit…
+              </Button>
+            </Link>
             <Link href="/menus/nieuw?sheet=1">
               <Button variant="secondary">
                 <FileSpreadsheet className="h-4 w-4" />
