@@ -1,5 +1,6 @@
 "use client";
 
+import { ReplaceItemDialog, type ReplaceIntent } from "@/components/replace-item-dialog";
 import { formatAmount, largerUnitHint } from "@/lib/units/format";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -362,6 +363,8 @@ export function RecipeForm({
   );
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  // Halfproduct verwijderen/vervangen: eerst vragen naar een alternatief.
+  const [replaceIntent, setReplaceIntent] = useState<ReplaceIntent | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -2164,6 +2167,10 @@ export function RecipeForm({
 
   async function handleDelete() {
     if (!initialRecipe) return;
+    if (initialRecipe.recipe_kind === "halfproduct") {
+      setReplaceIntent("verwijderen");
+      return;
+    }
     const label = initialRecipe.recipe_kind === "gerecht" ? "gerecht" : "halfproduct";
     if (
       !window.confirm(
@@ -3723,16 +3730,39 @@ export function RecipeForm({
 
   const buttonsBlock = (
     <div className="flex gap-2">
+      {isEdit && initialRecipe?.recipe_kind === "halfproduct" && (
+        <Button type="button" variant="secondary" onClick={() => setReplaceIntent("vervangen")} className="ml-auto">
+          Overal vervangen door…
+        </Button>
+      )}
       {isEdit && (
         <Button
           type="button"
           variant="danger"
           disabled={deleting}
           onClick={handleDelete}
-          className="ml-auto"
+          className={initialRecipe?.recipe_kind === "halfproduct" ? undefined : "ml-auto"}
         >
           {deleting ? "Verwijderen…" : "Verwijderen"}
         </Button>
+      )}
+      {replaceIntent && initialRecipe && (
+        <ReplaceItemDialog
+          kind="halfproduct"
+          item={{ id: initialRecipe.id, name: initialRecipe.name }}
+          intent={replaceIntent}
+          onClose={() => setReplaceIntent(null)}
+          onDone={(outcome) => {
+            setReplaceIntent(null);
+            if (outcome === "vervangen") {
+              window.alert(`"${initialRecipe.name}" is overal vervangen.`);
+              return;
+            }
+            // Verwijderd of gearchiveerd: niet meer opslaan bij weggaan.
+            lastSavedSnapshotRef.current = currentSnapshot;
+            goBack();
+          }}
+        />
       )}
     </div>
   );

@@ -17,6 +17,7 @@ import type {
   Unit,
 } from "@/lib/types/database";
 import { PageActions } from "@/components/layout/page-actions";
+import { ReplaceItemDialog, type ReplaceIntent } from "@/components/replace-item-dialog";
 
 const ALLERGENS = [
   "gluten",
@@ -207,8 +208,10 @@ export function ProductForm({
     { id: string; name: string; reason: string }[]
   >([]);
   const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleting] = useState(false);
+  // Verwijderen/vervangen: eerst vragen naar een alternatief (bv. andere leverancier).
+  const [replaceIntent, setReplaceIntent] = useState<ReplaceIntent | null>(null);
+  const [deleteError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -562,31 +565,7 @@ export function ProductForm({
 
   async function handleDelete() {
     if (!initialProduct) return;
-    if (
-      !window.confirm(
-        `"${initialProduct.name}" definitief verwijderen? Dit kan niet ongedaan worden gemaakt.`
-      )
-    ) {
-      return;
-    }
-    setDeleteError(null);
-    setDeleting(true);
-    const supabase = createClient();
-    const { error: deleteErr } = await supabase
-      .from("products")
-      .delete()
-      .eq("id", initialProduct.id);
-    setDeleting(false);
-
-    if (deleteErr) {
-      setDeleteError(
-        deleteErr.code === "23503"
-          ? "Dit ingrediënt wordt gebruikt in een receptuur of prijshistorie en kan daarom niet verwijderd worden. Zet het op \"inactief\" in plaats daarvan."
-          : "Verwijderen mislukt: " + deleteErr.message
-      );
-      return;
-    }
-    goBack();
+    setReplaceIntent("verwijderen");
   }
 
   return (
@@ -1231,17 +1210,37 @@ export function ProductForm({
 
       <div className="flex gap-2">
         {isEdit && (
+          <Button type="button" variant="secondary" onClick={() => setReplaceIntent("vervangen")} className="ml-auto">
+            Overal vervangen door…
+          </Button>
+        )}
+        {isEdit && (
           <Button
             type="button"
             variant="danger"
             disabled={deleting}
             onClick={handleDelete}
-            className="ml-auto"
           >
             {deleting ? "Verwijderen…" : "Verwijderen"}
           </Button>
         )}
       </div>
+      {replaceIntent && initialProduct && (
+        <ReplaceItemDialog
+          kind="product"
+          item={{ id: initialProduct.id, name: initialProduct.custom_name?.trim() || initialProduct.name }}
+          intent={replaceIntent}
+          onClose={() => setReplaceIntent(null)}
+          onDone={(outcome) => {
+            setReplaceIntent(null);
+            if (outcome === "vervangen") {
+              window.alert("Het ingrediënt is overal vervangen.");
+              return;
+            }
+            goBack();
+          }}
+        />
+      )}
 
       <style jsx>{`
         .input {

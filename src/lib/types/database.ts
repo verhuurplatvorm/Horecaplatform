@@ -2211,6 +2211,22 @@ export type Database = {
         };
         Returns: number;
       };
+      item_usage: {
+        Args: { p_kind: string; p_id: string };
+        Returns: {
+          place: string;
+          owner_id: string;
+          owner_name: string;
+          owner_kind: string;
+          quantity: number | null;
+          unit_name: string | null;
+          unit_dimension: string | null;
+        }[];
+      };
+      replace_item_usage: {
+        Args: { p_kind: string; p_old: string; p_new: string };
+        Returns: Record<string, number>;
+      };
       recipe_piece_weight_g: {
         Args: { p_recipe_id: string; p_depth?: number };
         Returns: number | null;

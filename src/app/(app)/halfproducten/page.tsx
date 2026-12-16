@@ -29,6 +29,7 @@ import type { CostStatus } from "@/lib/costing/status";
 import { CostAmount, CostIncompleteBadge } from "@/components/costing/cost-status";
 import { getCurrentGroupId } from "@/lib/supabase/current-group";
 import { cn } from "@/lib/utils";
+import { ReplaceItemDialog } from "@/components/replace-item-dialog";
 
 interface HalfproductFolder {
   id: string;
@@ -282,12 +283,11 @@ export default function HalfproductenPage() {
     );
   }
 
-  async function archive(recipeId: string) {
-    const supabase = createClient();
-    await supabase.from("recipes").update({ status: "vervallen" as const }).eq("id", recipeId);
-    setRows((prev) =>
-      prev.map((r) => (r.id === recipeId ? { ...r, status: "vervallen" } : r))
-    );
+  // Archiveren gaat via het vervang-venster: eerst vragen naar een alternatief.
+  const [replaceTarget, setReplaceTarget] = useState<{ id: string; name: string } | null>(null);
+  function archive(recipeId: string) {
+    const r = rows.find((x) => x.id === recipeId);
+    if (r) setReplaceTarget({ id: r.id, name: r.name });
   }
 
   async function duplicate(recipeId: string) {
@@ -549,7 +549,8 @@ export default function HalfproductenPage() {
       setBulkBusy(false);
       window.alert(
         "Geen van de geselecteerde halfproducten kan verwijderd worden — ze worden " +
-          "allemaal nog ergens gebruikt. Haal ze daar eerst weg."
+          "allemaal nog ergens gebruikt. Open het halfproduct en kies Verwijderen of " +
+          "Overal vervangen door… om er een alternatief voor te kiezen."
       );
       return;
     }
@@ -653,6 +654,19 @@ export default function HalfproductenPage() {
   return (
     <>
       <Topbar title="Halfproducten" />
+      {replaceTarget && (
+        <ReplaceItemDialog
+          kind="halfproduct"
+          item={replaceTarget}
+          intent="archiveren"
+          onClose={() => setReplaceTarget(null)}
+          onDone={() => {
+            const id = replaceTarget.id;
+            setReplaceTarget(null);
+            setRows((prev) => prev.map((r) => (r.id === id ? { ...r, status: "vervallen" } : r)));
+          }}
+        />
+      )}
       <main className="grid grid-cols-1 gap-4 p-4 md:grid-cols-[240px_1fr] md:p-6">
         <div className="space-y-3">
           <Card>
