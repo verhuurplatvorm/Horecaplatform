@@ -44,7 +44,14 @@ export async function updateSession(request: NextRequest) {
     "/api/invoices/inbound-email/"
   );
 
-  if (!user && !isAuthRoute && !isInboundEmailWebhook) {
+  // Vercel-cron (factuur-herpoging, back-up) heeft geen inlogsessie; die
+  // routes controleren zelf of de aanroep van Vercel komt.
+  const isCronRoute = request.nextUrl.pathname.startsWith("/api/cron/");
+
+  // Openbare pagina's (privacybeleid, nodig voor de Google-koppeling).
+  const isPublicPage = request.nextUrl.pathname === "/privacy";
+
+  if (!user && !isAuthRoute && !isInboundEmailWebhook && !isCronRoute && !isPublicPage) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     return NextResponse.redirect(url);
