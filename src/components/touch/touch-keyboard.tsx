@@ -398,6 +398,9 @@ export function TouchArea({ children }: { children: ReactNode }) {
         `}</style>
       )}
       {children}
+      {/* Vaste ruimte onderaan zodat de zwevende Touch-knop nooit een knop
+          (zoals Verwijderen) rechtsonder op de pagina afdekt. */}
+      <div className="h-20 print:hidden" aria-hidden />
       {/* Ruimte zodat het toetsenbord niets afdekt én er genoeg te
           schuiven valt om het veld bovenin te krijgen, ook op korte pagina's. */}
       {enabled && target && (
