@@ -185,12 +185,23 @@ export default async function BackupsPage({
                       {typeof f.metadata?.size === "number" ? formatSize(f.metadata.size) : "—"}
                     </td>
                     <td className="px-5 py-3 text-right">
-                      <a
-                        href={`/api/backups/download?bestand=${encodeURIComponent(f.name)}`}
-                        className="text-teal underline"
-                      >
-                        Downloaden
-                      </a>
+<div className="flex justify-end gap-4">
+                        {f.name.includes("voor-terugzetten") && (
+                          <span className="text-xs text-muted self-center">veiligheidsback-up</span>
+                        )}
+                        <a
+                          href={`/api/backups/download?bestand=${encodeURIComponent(f.name)}`}
+                          className="text-teal underline"
+                        >
+                          Downloaden
+                        </a>
+                        <a
+                          href={`/beheer/backups/terugzetten?bestand=${encodeURIComponent(f.name)}`}
+                          className="text-danger underline"
+                        >
+                          Terugzetten
+                        </a>
+                      </div>
                     </td>
                   </tr>
                 ))}

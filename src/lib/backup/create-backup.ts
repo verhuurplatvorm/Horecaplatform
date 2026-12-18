@@ -30,7 +30,10 @@ export interface BackupResult {
  * de privé bucket "backups". Het bestand is ook te downloaden via
  * Beheer → Back-ups, om een kopie buiten Supabase te bewaren.
  */
-export async function createBackup(admin: SupabaseClient<Database>): Promise<BackupResult> {
+export async function createBackup(
+  admin: SupabaseClient<Database>,
+  opts: { label?: string } = {}
+): Promise<BackupResult> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const db = admin as SupabaseClient<any>;
   const { data: names, error } = await db.rpc("backup_table_names");
@@ -53,7 +56,7 @@ export async function createBackup(admin: SupabaseClient<Database>): Promise<Bac
   };
   const gz = gzipSync(Buffer.from(JSON.stringify(payload)));
   const stamp = new Date().toISOString().replace(/[:]/g, "-").slice(0, 16);
-  const path = `culilogic-backup-${stamp}.json.gz`;
+  const path = `culilogic-backup-${stamp}${opts.label ? `-${opts.label}` : ""}.json.gz`;
 
   const { error: upErr } = await admin.storage
     .from(BACKUP_BUCKET)
