@@ -60,6 +60,21 @@ Belangrijk:
  * Geeft hetzelfde vormschema terug als de UBL-parser, zodat het resultaat
  * door precies dezelfde matching/review-flow kan lopen.
  */
+/**
+ * Claude is tijdelijk niet bereikbaar (storing, overbelast, rate limit,
+ * netwerkfout). Dit is GEEN probleem met de factuur zelf: de factuur moet
+ * bewaard blijven en later automatisch opnieuw geprobeerd worden.
+ */
+export class ClaudeUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ClaudeUnavailableError";
+  }
+}
+
+/** HTTP-statussen van de Claude API die op een tijdelijke storing wijzen. */
+const TRANSIENT_STATUSES = new Set([408, 409, 425, 429, 500, 502, 503, 504, 529]);
+
 export async function extractInvoiceWithClaude(
   buffer: Buffer,
   mimeType: string,
@@ -94,7 +109,9 @@ export async function extractInvoiceWithClaude(
     { type: "text", text: promptText },
   ];
 
-  const response = await fetch("https://api.anthropic.com/v1/messages", {
+  let response: Response;
+  try {
+    response = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -111,12 +128,23 @@ export async function extractInvoiceWithClaude(
       messages: [{ role: "user", content }],
     }),
   });
+  } catch (err) {
+    // Netwerkfout / time-out: Claude niet bereikbaar.
+    throw new ClaudeUnavailableError(
+      `Claude is niet bereikbaar: ${err instanceof Error ? err.message : String(err)}`
+    );
+  }
 
   console.log(`[invoice-import] Claude API-antwoord: HTTP ${response.status}`);
 
   if (!response.ok) {
     const errText = await response.text();
     console.error(`[invoice-import] Claude API-fout ${response.status}: ${errText.slice(0, 500)}`);
+    if (TRANSIENT_STATUSES.has(response.status)) {
+      throw new ClaudeUnavailableError(
+        `Claude is tijdelijk niet beschikbaar (HTTP ${response.status}).`
+      );
+    }
     throw new Error(`Claude API-fout (${response.status}): ${errText.slice(0, 300)}`);
   }
 

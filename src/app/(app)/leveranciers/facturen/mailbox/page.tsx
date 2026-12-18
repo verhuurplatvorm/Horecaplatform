@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { RetryWaitingButton } from "@/components/invoices/retry-waiting-button";
+import { RetryOcrButton } from "@/components/invoices/retry-ocr-button";
 import { Topbar } from "@/components/layout/topbar";
 import { Card, CardContent } from "@/components/ui/card";
 import { createClient } from "@/lib/supabase/server";
@@ -20,14 +21,14 @@ const TABS: { key: string; label: string; statuses: InboundInvoiceQueueItem["sta
   {
     key: "open",
     label: "Open",
-    statuses: ["nieuw_ontvangen", "wordt_verwerkt", "wacht_op_leverancier", "fout"],
+    statuses: ["nieuw_ontvangen", "wordt_verwerkt", "wacht_op_claude", "wacht_op_leverancier", "fout"],
   },
   // Zelfde werkvoorraad als de dashboardtegel "E-mailfacturen te verwerken":
   // nog geen factuur geworden (leverancier onbekend of fout).
   { key: "verwerken", label: "Te verwerken", statuses: ["wacht_op_leverancier", "fout"] },
   { key: "controle", label: "Controle nodig", statuses: ["wacht_op_leverancier"] },
   { key: "verwerkt", label: "Verwerkt", statuses: ["verwerkt"] },
-  { key: "bezig", label: "Wordt verwerkt", statuses: ["wordt_verwerkt", "nieuw_ontvangen"] },
+  { key: "bezig", label: "Wordt verwerkt", statuses: ["wordt_verwerkt", "nieuw_ontvangen", "wacht_op_claude"] },
   { key: "fout", label: "Fout", statuses: ["fout"] },
   { key: "dubbel", label: "Dubbele factuur", statuses: ["dubbele_factuur"] },
   { key: "afgewezen", label: "Afgewezen", statuses: ["afgewezen"] },
@@ -38,6 +39,7 @@ const TABS: { key: string; label: string; statuses: InboundInvoiceQueueItem["sta
       "nieuw_ontvangen",
       "wordt_verwerkt",
       "verwerkt",
+      "wacht_op_claude",
       "wacht_op_leverancier",
       "fout",
       "dubbele_factuur",
@@ -51,6 +53,7 @@ const STATUS_BADGE: Record<InboundInvoiceQueueItem["status"], { label: string; c
   wordt_verwerkt: { label: "Wordt verwerkt", cls: "bg-muted/10 text-muted" },
   verwerkt: { label: "Verwerkt", cls: "bg-success/10 text-success" },
   wacht_op_leverancier: { label: "Controle nodig", cls: "bg-warning/10 text-warning" },
+  wacht_op_claude: { label: "Wacht op uitlezen", cls: "bg-copper/10 text-copper" },
   fout: { label: "Fout", cls: "bg-danger/10 text-danger" },
   dubbele_factuur: { label: "Dubbele factuur", cls: "bg-warning/10 text-warning" },
   afgewezen: { label: "Afgewezen", cls: "bg-muted/10 text-muted" },
@@ -85,6 +88,11 @@ export default async function FactuurmailboxOverzichtPage({
   const items = (rawItems ?? []).filter(
     (i) => !scope.companyIds || !i.company_id || scope.companyIds.includes(i.company_id)
   );
+  // Facturen die wachten omdat Claude (het uitlezen) tijdelijk niet bereikbaar was.
+  const { count: waitingOcrCount } = await supabase
+    .from("inbound_invoice_queue")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "wacht_op_claude");
   const tabHref = (key: string) =>
     dashboardHref("/leveranciers/facturen/mailbox", { companyIds: scope.companyIds, onlyCurrent: false }, { tab: key });
 
@@ -99,6 +107,17 @@ export default async function FactuurmailboxOverzichtPage({
           aangemaakt — de prijzen zelf worden pas doorgevoerd nadat je die batch op het
           Facturen-scherm bevestigt.
         </p>
+
+        {(waitingOcrCount ?? 0) > 0 && (
+          <div className="space-y-2 rounded-lg border border-copper/40 bg-copper/5 p-3">
+            <p className="text-sm">
+              <span className="font-medium">{waitingOcrCount} factu{waitingOcrCount === 1 ? "ur wacht" : "ren wachten"} op uitlezen.</span>{" "}
+              Claude (dat de PDF&apos;s leest) was tijdelijk niet bereikbaar. Er gaat niets verloren: het wordt
+              automatisch elk kwartier opnieuw geprobeerd.
+            </p>
+            <RetryOcrButton />
+          </div>
+        )}
 
         {activeTab.key === "verwerken" && (
           <DashboardFilterBar

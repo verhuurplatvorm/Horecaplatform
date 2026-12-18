@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
 import { createHash } from "crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createImportBatch } from "@/lib/price-import/create-batch";
 import { parseUblInvoice, looksLikeUbl, type ParsedInvoice } from "@/lib/invoice-import/parse-ubl";
-import { extractInvoiceWithClaude } from "@/lib/invoice-import/claude-ocr";
-import { hasNoPrices, NO_PRICES_MESSAGE } from "@/lib/invoice-import/no-prices";
-import { linesToRows } from "@/lib/invoice-import/lines-to-rows";
+import { extractInvoiceWithClaude, ClaudeUnavailableError } from "@/lib/invoice-import/claude-ocr";
+import { processInboundAttachment } from "@/lib/invoice-import/process-inbound";
+import { nextRetryAt } from "@/lib/invoice-import/ocr-retry";
 
 // Het uitlezen (OCR) van een lange factuur kan langer duren dan de
 // standaardlimiet van een serverfunctie; een timeout zou de mail spoorloos
@@ -233,6 +232,11 @@ export async function POST(
         ? "application/pdf"
         : "application/xml",
     });
+    // Pad meteen vastleggen: blijft de verwerking hangen (time-out), dan kan
+    // de automatische herpoging de PDF alsnog oppakken.
+    if (logId) {
+      await admin.from("inbound_invoice_queue").update({ storage_path: storagePath }).eq("id", logId);
+    }
 
     const isXml =
       attachment.filename.toLowerCase().endsWith(".xml") ||
@@ -259,196 +263,44 @@ export async function POST(
         const claudeResult = await extractInvoiceWithClaude(attachment.buffer, "application/pdf");
         if (claudeResult.lines.length > 0) parsed = claudeResult;
       } catch (err) {
+        if (err instanceof ClaudeUnavailableError) {
+          // Claude tijdelijk plat: factuur bewaren en later automatisch
+          // opnieuw proberen (zie /api/cron/factuur-herpoging).
+          if (logId) {
+            await admin
+              .from("inbound_invoice_queue")
+              .update({
+                status: "wacht_op_claude",
+                storage_path: storagePath,
+                file_kind: fileKind,
+                error_message: err.message,
+                ocr_attempts: 1,
+                next_retry_at: nextRetryAt(1).toISOString(),
+              })
+              .eq("id", logId);
+          }
+          results.push({ filename: attachment.filename, outcome: "wacht_op_claude" });
+          continue;
+        }
         parsed = null; // geen sleutel ingesteld, of niet leesbaar — naar het postvak
         parseError = err instanceof Error ? err.message : "PDF kon niet automatisch gelezen worden.";
       }
     }
 
-    // Horecavo stuurt ook documenten zonder factuurnummer (orders, leverbonnen).
-    // Die zijn geen factuur en worden direct afgewezen (zichtbaar onder
-    // "Afgewezen"), zonder batch.
-    if (/horecavo/i.test(`${sender ?? ""} ${fromHeader ?? ""}`) && !parsed?.header.invoiceNumber?.trim()) {
-      if (logId) {
-        await admin
-          .from("inbound_invoice_queue")
-          .update({
-            status: "afgewezen",
-            storage_path: storagePath,
-            file_kind: fileKind,
-            parsed_header: parsed?.header ?? null,
-            error_message: "Horecavo-document zonder factuurnummer (geen factuur) en is niet verwerkt.",
-            processed_at: new Date().toISOString(),
-          })
-          .eq("id", logId);
-      }
-      results.push({ filename: attachment.filename, outcome: "horecavo_zonder_factuurnummer" });
-      continue;
-    }
-
-    // Vóór er iets aangemaakt wordt: is dit dezelfde factuur die al eens
-    // via de mailbox is binnengekomen? Zelfde bijlage-inhoud, of zelfde
-    // leverancier+factuurnummer+totaalbedrag. Dit voorkomt dat een per
-    // ongeluk dubbel gemailde factuur twee keer verwerkt wordt.
-    let matchedSupplierIdForDupeCheck: string | null = null;
-    if (parsed) {
-      const { data: candidatesForDupe } = await admin.rpc("match_supplier_from_invoice", {
-        p_group_id: mailbox.group_id,
-        p_vat_number: parsed.header.supplierVatNumber,
-        p_kvk_number: parsed.header.supplierKvkNumber,
-        p_iban: parsed.header.supplierIban,
-        p_name: parsed.header.supplierName,
-      });
-      matchedSupplierIdForDupeCheck =
-        candidatesForDupe?.find((c) => ["btw_nummer", "kvk_nummer", "iban", "bevestigde_naam"].includes(c.match_method))
-          ?.supplier_id ?? null;
-    }
-
-    const { data: duplicateId } = await admin.rpc("find_duplicate_invoice_email", {
-      p_group_id: mailbox.group_id,
-      p_attachment_hash: attachmentHash,
-      p_supplier_id: matchedSupplierIdForDupeCheck,
-      p_invoice_number: parsed?.header.invoiceNumber ?? null,
-      p_total_incl_vat: parsed?.header.totalInclVat ?? null,
-    });
-
-    if (duplicateId && duplicateId !== logId) {
-      if (logId) {
-        await admin
-          .from("inbound_invoice_queue")
-          .update({
-            status: "dubbele_factuur",
-            storage_path: storagePath,
-            file_kind: fileKind,
-            invoice_number: parsed?.header.invoiceNumber ?? null,
-            total_incl_vat: parsed?.header.totalInclVat ?? null,
-            matched_supplier_id: matchedSupplierIdForDupeCheck,
-            duplicate_of_queue_id: duplicateId,
-            processed_at: new Date().toISOString(),
-          })
-          .eq("id", logId);
-      }
-      results.push({ filename: attachment.filename, outcome: "dubbele_factuur" });
-      continue;
-    }
-
-    if (!parsed) {
-      if (logId) {
-        await admin
-          .from("inbound_invoice_queue")
-          .update({
-            status: parseError ? "fout" : "wacht_op_leverancier",
-            storage_path: storagePath,
-            file_kind: fileKind,
-            error_message: parseError,
-            processed_at: new Date().toISOString(),
-          })
-          .eq("id", logId);
-      }
-      results.push({ filename: attachment.filename, outcome: `postvak_in_${fileKind}` });
-      continue;
-    }
-
-    // Pakbon/orderbevestiging: regels maar geen enkele prijs. Wordt gelogd
-    // als afgewezen (zichtbaar onder "Afgewezen"), zonder batch.
-    if (hasNoPrices(parsed.lines)) {
-      if (logId) {
-        await admin
-          .from("inbound_invoice_queue")
-          .update({
-            status: "afgewezen",
-            storage_path: storagePath,
-            file_kind: fileKind,
-            parsed_header: parsed.header,
-            invoice_number: parsed.header.invoiceNumber,
-            error_message: NO_PRICES_MESSAGE,
-            processed_at: new Date().toISOString(),
-          })
-          .eq("id", logId);
-      }
-      results.push({ filename: attachment.filename, outcome: "geen_prijzen" });
-      continue;
-    }
-
-    const { data: candidates } = await admin.rpc("match_supplier_from_invoice", {
-      p_group_id: mailbox.group_id,
-      p_vat_number: parsed.header.supplierVatNumber,
-      p_kvk_number: parsed.header.supplierKvkNumber,
-      p_iban: parsed.header.supplierIban,
-      p_name: parsed.header.supplierName,
-    });
-
-    const confidentMatch = candidates?.find((c) =>
-      ["btw_nummer", "kvk_nummer", "iban", "bevestigde_naam"].includes(c.match_method)
-    );
-
-    if (!confidentMatch || confidentMatch.iban_mismatch) {
-      if (logId) {
-        await admin
-          .from("inbound_invoice_queue")
-          .update({
-            status: "wacht_op_leverancier",
-            storage_path: storagePath,
-            file_kind: fileKind,
-            parsed_header: parsed.header,
-            parsed_lines: parsed.lines,
-            supplier_candidates: candidates ?? [],
-            invoice_number: parsed.header.invoiceNumber,
-            total_incl_vat: parsed.header.totalInclVat,
-            matched_supplier_id: confidentMatch?.supplier_id ?? null,
-            processed_at: new Date().toISOString(),
-          })
-          .eq("id", logId);
-      }
-      results.push({
-        filename: attachment.filename,
-        outcome: confidentMatch ? "postvak_in_iban_afwijking" : "postvak_in_onbekende_leverancier",
-      });
-      continue;
-    }
-
-    const parsedRows = linesToRows(parsed.lines);
-
-    const result = await createImportBatch(admin, {
-      groupId: mailbox.group_id,
-      supplierId: confidentMatch.supplier_id,
-      companyId: mailbox.company_id,
-      originalFilename: attachment.filename,
-      importedBy: null as unknown as string,
-      parsedRows,
-      invoice: {
-        invoiceNumber: parsed.header.invoiceNumber,
-        invoiceDate: parsed.header.invoiceDate,
-        dueDate: parsed.header.dueDate,
-        supplierVatNumber: parsed.header.supplierVatNumber,
-        supplierKvkNumber: parsed.header.supplierKvkNumber,
-        supplierIban: parsed.header.supplierIban,
-        ibanMismatch: false,
-        totalInclVat: parsed.header.totalInclVat,
-        originalFilePath: storagePath,
-      },
-    });
-
-    if (logId) {
-      await admin
-        .from("inbound_invoice_queue")
-        .update({
-          status: "error" in result ? "fout" : "verwerkt",
-          storage_path: storagePath,
-          file_kind: fileKind,
-          invoice_number: parsed.header.invoiceNumber,
-          total_incl_vat: parsed.header.totalInclVat,
-          matched_supplier_id: confidentMatch.supplier_id,
-          resulting_batch_id: "error" in result ? null : result.batchId,
-          error_message: "error" in result ? result.error : null,
-          processed_at: new Date().toISOString(),
-        })
-        .eq("id", logId);
-    }
-
-    results.push({
+    const outcome = await processInboundAttachment({
+      admin,
+      mailbox,
+      sender,
+      fromHeader,
       filename: attachment.filename,
-      outcome: "error" in result ? "fout" : "batch_aangemaakt",
+      attachmentHash,
+      logId,
+      storagePath,
+      fileKind,
+      parsed,
+      parseError,
     });
+    results.push({ filename: attachment.filename, outcome });
   }
 
   return NextResponse.json({ received: attachments.length, processed: results });

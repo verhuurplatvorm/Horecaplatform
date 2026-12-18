@@ -782,9 +782,12 @@ export type InboundInvoiceQueueItem = {
     | "wordt_verwerkt"
     | "verwerkt"
     | "wacht_op_leverancier"
+    | "wacht_op_claude"
     | "fout"
     | "dubbele_factuur"
     | "afgewezen";
+  ocr_attempts: number;
+  next_retry_at: string | null;
   resulting_batch_id: string | null;
   received_at: string;
   attachment_hash: string | null;

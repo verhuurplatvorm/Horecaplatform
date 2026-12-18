@@ -28,6 +28,7 @@ import {
   Tags,
   Timer,
   ClipboardList,
+  DatabaseBackup,
 } from "lucide-react";
 
 export interface NavItem {
@@ -251,6 +252,12 @@ export const NAV_TABS: NavTab[] = [
         href: "/beheer/wijzigingslog",
         label: "Wijzigingslog",
         icon: History,
+        moduleKey: "gebruikers",
+      },
+      {
+        href: "/beheer/backups",
+        label: "Back-ups",
+        icon: DatabaseBackup,
         moduleKey: "gebruikers",
       },
       {

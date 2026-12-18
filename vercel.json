@@ -1,0 +1,6 @@
+{
+  "crons": [
+    { "path": "/api/cron/factuur-herpoging", "schedule": "*/15 * * * *" },
+    { "path": "/api/cron/backup", "schedule": "17 2 * * 1" }
+  ]
+}

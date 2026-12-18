@@ -10,6 +10,7 @@ type Status =
   | "wordt_verwerkt"
   | "verwerkt"
   | "wacht_op_leverancier"
+  | "wacht_op_claude"
   | "fout"
   | "dubbele_factuur"
   | "afgewezen";
@@ -21,6 +22,8 @@ function consequence(status: Status): string {
   switch (status) {
     case "verwerkt":
       return "De prijsimport op het Facturen-scherm en alle doorgevoerde prijzen blijven gewoon staan. Let op: mail je dezelfde factuur later opnieuw, dan wordt hij niet meer als dubbel herkend en opnieuw verwerkt.";
+    case "wacht_op_claude":
+      return "Deze factuur wacht nog op automatisch uitlezen. Na verwijderen wordt hij niet meer verwerkt.";
     case "wacht_op_leverancier":
       return "Deze factuur is nog niet verwerkt. Na verwijderen kun je hem hier niet meer afronden.";
     case "wordt_verwerkt":
