@@ -34,6 +34,12 @@ interface BreakdownLine {
   applied_loss_pct: number | null;
 }
 
+/** Opmerking en bewerking per receptregel, gekoppeld op sort_order. */
+interface LineNote {
+  note: string | null;
+  preparation: string | null;
+}
+
 /**
  * Het volledige "Productie"-onderdeel van de halfproduct-pagina.
  * Bovenaan de pagina: een module "Ingrediënten" met de te produceren
@@ -145,6 +151,31 @@ export function HalfproductIngredientenModule({
       cancelled = true;
     };
   }, [recipeId, referenceCompanyId]);
+
+  // Opmerkingen (en bewerking) staan niet in de kostprijs-breakdown;
+  // los ophalen en per sort_order koppelen.
+  const [lineNotes, setLineNotes] = useState<Map<number, LineNote>>(new Map());
+  useEffect(() => {
+    let cancelled = false;
+    const supabase = createClient();
+    supabase
+      .from("recipe_ingredients")
+      .select("sort_order, note, preparation")
+      .eq("recipe_id", recipeId)
+      .then(({ data }) => {
+        if (cancelled) return;
+        const map = new Map<number, LineNote>();
+        for (const r of (data as (LineNote & { sort_order: number })[]) ?? []) {
+          if (r.note?.trim() || r.preparation?.trim()) {
+            map.set(r.sort_order, { note: r.note, preparation: r.preparation });
+          }
+        }
+        setLineNotes(map);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [recipeId]);
 
   const totalScaledCost = useMemo(
     () => breakdown.reduce((sum, l) => sum + (l.line_cost ?? 0) * effectiveScale, 0),
@@ -317,6 +348,7 @@ export function HalfproductIngredientenModule({
               <th className="px-2 py-3 font-medium">Ingrediënt</th>
               <th className="px-2 py-3 font-medium">Hoeveelheid</th>
               <th className="px-2 py-3 font-medium">Eenheid</th>
+              <th className="px-2 py-3 font-medium">Opmerking</th>
               {!hideCosts && <th className="px-2 py-3 font-medium">Kostprijs</th>}
             </tr>
           </thead>
@@ -365,6 +397,13 @@ export function HalfproductIngredientenModule({
                     )}
                 </td>
                 <td className="px-2 py-3 text-muted">{line.unit_name ?? "—"}</td>
+                <td className="px-2 py-3 text-sm">
+                  {(() => {
+                    const n = lineNotes.get(line.sort_order);
+                    const parts = [n?.preparation?.trim(), n?.note?.trim()].filter(Boolean);
+                    return parts.length ? parts.join(" · ") : <span className="text-muted">—</span>;
+                  })()}
+                </td>
                 {!hideCosts && (
                   <td className="px-2 py-3 tabular text-muted">
                     {line.line_cost !== null ? `€ ${(line.line_cost * effectiveScale).toFixed(2)}` : "—"}
@@ -374,7 +413,7 @@ export function HalfproductIngredientenModule({
             ))}
             {breakdown.length === 0 && (
               <tr>
-                <td colSpan={4} className="px-2 py-6 text-center text-muted">
+                <td colSpan={5} className="px-2 py-6 text-center text-muted">
                   {referenceCompanyId
                     ? "Nog geen ingrediënten toegevoegd."
                     : "Selecteer een bedrijf via de bedrijfsselector rechtsboven."}
