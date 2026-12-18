@@ -762,6 +762,19 @@ export type InvoiceMailbox = {
   created_at: string;
 }
 
+/** Koppeling met Google Drive voor back-ups (alleen via service role). */
+export type GoogleDriveConnection = {
+  group_id: string;
+  refresh_token: string;
+  google_email: string | null;
+  folder_id: string | null;
+  connected_by: string | null;
+  connected_at: string;
+  last_upload_at: string | null;
+  last_upload_name: string | null;
+  last_error: string | null;
+};
+
 export type InboundInvoiceQueueItem = {
   id: string;
   group_id: string;
@@ -1318,6 +1331,12 @@ export type Database = {
         Row: HaccpTask;
         Insert: Partial<HaccpTask> & { company_id: string; area_id: string; title: string };
         Update: Partial<HaccpTask>;
+        Relationships: [];
+      };
+      google_drive_connections: {
+        Row: GoogleDriveConnection;
+        Insert: Partial<GoogleDriveConnection> & { group_id: string; refresh_token: string };
+        Update: Partial<GoogleDriveConnection>;
         Relationships: [];
       };
     };

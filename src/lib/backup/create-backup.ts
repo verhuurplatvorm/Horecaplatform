@@ -1,6 +1,7 @@
 import { gzipSync } from "zlib";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/types/database";
+import { uploadBackupToDrive } from "@/lib/google-drive/drive";
 
 export const BACKUP_BUCKET = "backups";
 /** Zoveel back-ups bewaren; oudere worden opgeruimd. */
@@ -19,6 +20,9 @@ export interface BackupResult {
   bytes: number;
   tables: number;
   rows: number;
+  /** Aantal gekoppelde Google Drives waar de back-up ook in is gezet. */
+  driveUploaded: number;
+  driveErrors: string[];
 }
 
 /**
@@ -54,16 +58,30 @@ export async function createBackup(admin: SupabaseClient<Database>): Promise<Bac
   const { error: upErr } = await admin.storage
     .from(BACKUP_BUCKET)
     .upload(path, gz, { contentType: "application/gzip", upsert: true });
-  if (upErr) throw new Error(`Back-up opslaan mislukt: ${upErr.message}`);
 
   // Opruimen: alleen de laatste BACKUP_KEEP bewaren.
-  const { data: files } = await admin.storage
-    .from(BACKUP_BUCKET)
-    .list("", { limit: 1000, sortBy: { column: "name", order: "desc" } });
-  const old = (files ?? []).filter((f) => f.name.endsWith(".json.gz")).slice(BACKUP_KEEP);
-  if (old.length) await admin.storage.from(BACKUP_BUCKET).remove(old.map((f) => f.name));
+  if (!upErr) {
+    const { data: files } = await admin.storage
+      .from(BACKUP_BUCKET)
+      .list("", { limit: 1000, sortBy: { column: "name", order: "desc" } });
+    const old = (files ?? []).filter((f) => f.name.endsWith(".json.gz")).slice(BACKUP_KEEP);
+    if (old.length) await admin.storage.from(BACKUP_BUCKET).remove(old.map((f) => f.name));
+  }
 
-  return { path, bytes: gz.length, tables: Object.keys(tables).length, rows };
+  // Kopie buiten Supabase: naar de gekoppelde Google Drive (indien gekoppeld).
+  const drive = await uploadBackupToDrive(admin, path, gz);
+
+  // Opslaan in Supabase mislukt én nergens anders terechtgekomen: echte fout.
+  if (upErr && drive.uploaded === 0) throw new Error(`Back-up opslaan mislukt: ${upErr.message}`);
+
+  return {
+    path,
+    bytes: gz.length,
+    tables: Object.keys(tables).length,
+    rows,
+    driveUploaded: drive.uploaded,
+    driveErrors: drive.errors,
+  };
 }
 
 /** Is de ingelogde gebruiker groepsbeheerder? */

@@ -17,7 +17,12 @@ export function CreateBackupButton() {
       const body = await res.json();
       if (!res.ok) setMessage(body.error ?? "Back-up mislukt.");
       else {
-        setMessage(`Back-up gemaakt: ${body.tables} tabellen, ${body.rows.toLocaleString("nl-NL")} regels.`);
+        const driveText = body.driveUploaded
+          ? " Ook in Google Drive gezet."
+          : body.driveErrors?.length
+            ? ` Google Drive mislukt: ${body.driveErrors[0]}`
+            : "";
+        setMessage(`Back-up gemaakt: ${body.tables} tabellen, ${body.rows.toLocaleString("nl-NL")} regels.${driveText}`);
         router.refresh();
       }
     } catch {

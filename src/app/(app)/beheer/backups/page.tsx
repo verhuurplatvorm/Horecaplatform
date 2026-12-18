@@ -4,6 +4,23 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { BACKUP_BUCKET, BACKUP_KEEP, isGroupAdmin } from "@/lib/backup/create-backup";
 import { CreateBackupButton } from "@/components/backups/create-backup-button";
+import { DisconnectDriveButton } from "@/components/backups/disconnect-drive-button";
+import { getCurrentGroupId } from "@/lib/supabase/current-group";
+import { DRIVE_FOLDER_NAME, isDriveConfigured } from "@/lib/google-drive/drive";
+
+const DRIVE_MESSAGES: Record<string, { text: string; ok: boolean }> = {
+  gekoppeld: { text: "Google Drive is gekoppeld. De back-ups komen voortaan ook in je Drive.", ok: true },
+  geannuleerd: { text: "Koppelen geannuleerd.", ok: false },
+  ongeldig: { text: "Koppelen mislukt (verlopen of ongeldige aanvraag). Probeer het opnieuw.", ok: false },
+  geen_token: { text: "Google gaf geen blijvende toegang terug. Probeer opnieuw te koppelen.", ok: false },
+  geen_rechten: { text: "Alleen beheerders kunnen Google Drive koppelen.", ok: false },
+  niet_ingesteld: { text: "De Google-koppeling is nog niet ingesteld in Vercel (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).", ok: false },
+  fout: { text: "Koppelen mislukt. Controleer of de Google Drive API aan staat en probeer opnieuw.", ok: false },
+};
+
+function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString("nl-NL", { timeZone: "Europe/Amsterdam", dateStyle: "medium", timeStyle: "short" });
+}
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +33,13 @@ function isOlderThanDays(date: Date | null, days: number): boolean {
   return !date || Date.now() - date.getTime() > days * 24 * 3600 * 1000;
 }
 
-export default async function BackupsPage() {
+export default async function BackupsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ drive?: string }>;
+}) {
+  const { drive: driveStatus } = await searchParams;
+  const driveMessage = driveStatus ? DRIVE_MESSAGES[driveStatus] : undefined;
   const supabase = await createClient();
   const admin = await isGroupAdmin(supabase);
 
@@ -31,7 +54,18 @@ export default async function BackupsPage() {
     );
   }
 
-  const { data: files } = await createAdminClient()
+  const adminClient = createAdminClient();
+  const groupId = await getCurrentGroupId(supabase);
+  const { data: driveConn } = groupId
+    ? await adminClient
+        .from("google_drive_connections")
+        .select("google_email, folder_id, last_upload_at, last_error")
+        .eq("group_id", groupId)
+        .maybeSingle()
+    : { data: null };
+  const driveConfigured = isDriveConfigured();
+
+  const { data: files } = await adminClient
     .storage.from(BACKUP_BUCKET)
     .list("", { limit: 100, sortBy: { column: "name", order: "desc" } });
   const backups = (files ?? []).filter((f) => f.name.endsWith(".json.gz"));
@@ -57,6 +91,71 @@ export default async function BackupsPage() {
               : "Er is nog geen back-up. Maak hieronder de eerste."}
           </div>
         )}
+
+        {driveMessage && (
+          <div
+            className={`rounded-lg border p-3 text-sm ${
+              driveMessage.ok ? "border-teal/40 bg-teal/5" : "border-danger/40 bg-danger/5"
+            }`}
+          >
+            {driveMessage.text}
+          </div>
+        )}
+
+        <Card>
+          <CardContent className="space-y-2 p-5">
+            <h2 className="font-medium">Google Drive</h2>
+            {!driveConfigured ? (
+              <p className="text-sm text-muted">
+                Nog niet ingesteld: voeg in Vercel de omgevingsvariabelen GOOGLE_CLIENT_ID en GOOGLE_CLIENT_SECRET
+                toe (zie het stappenplan), daarna verschijnt hier de knop om te koppelen.
+              </p>
+            ) : driveConn ? (
+              <>
+                <p className="text-sm">
+                  Gekoppeld met <span className="font-medium">{driveConn.google_email ?? "Google-account"}</span>. Elke
+                  back-up komt ook in de map{" "}
+                  {driveConn.folder_id ? (
+                    <a
+                      href={`https://drive.google.com/drive/folders/${driveConn.folder_id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-teal underline"
+                    >
+                      {DRIVE_FOLDER_NAME}
+                    </a>
+                  ) : (
+                    DRIVE_FOLDER_NAME
+                  )}
+                  .
+                </p>
+                <p className="text-sm text-muted">
+                  {driveConn.last_upload_at
+                    ? `Laatst naar Drive gezet: ${formatDateTime(driveConn.last_upload_at)}.`
+                    : "Nog geen back-up naar Drive gezet — klik op “Nu back-up maken” om te testen."}
+                </p>
+                {driveConn.last_error && (
+                  <p className="text-sm text-danger">Laatste poging mislukt: {driveConn.last_error}</p>
+                )}
+                <DisconnectDriveButton />
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-muted">
+                  Koppel een Google-account, dan wordt elke back-up ook automatisch in Google Drive gezet — een
+                  kopie buiten Supabase. Culilogic krijgt alleen toegang tot de map die het zelf aanmaakt, niet tot
+                  de rest van je Drive.
+                </p>
+                <a
+                  href="/api/google-drive/connect"
+                  className="inline-flex items-center rounded-md bg-teal px-4 py-2 text-sm font-medium text-white"
+                >
+                  Google Drive koppelen
+                </a>
+              </>
+            )}
+          </CardContent>
+        </Card>
 
         <CreateBackupButton />
 
