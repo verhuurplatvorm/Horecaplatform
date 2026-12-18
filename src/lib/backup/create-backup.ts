@@ -35,22 +35,9 @@ export async function createBackup(admin: SupabaseClient<Database>): Promise<Bac
   const tables: Record<string, unknown[]> = {};
   let rows = 0;
   for (const name of (names as string[]).filter((n) => !skipTable(n))) {
-    const all: unknown[] = [];
-    // Op id sorteren geeft stabiele pagina's; tabellen zonder id-kolom
-    // vallen terug op ongesorteerd.
-    let ordered = true;
-    for (let from = 0; ; from += 1000) {
-      let q = db.from(name).select("*").range(from, from + 999);
-      if (ordered) q = q.order("id", { ascending: true });
-      let { data, error: e } = await q;
-      if (e && ordered && from === 0) {
-        ordered = false;
-        ({ data, error: e } = await db.from(name).select("*").range(from, from + 999));
-      }
-      if (e) throw new Error(`Tabel ${name} lezen mislukt: ${e.message}`);
-      all.push(...(data ?? []));
-      if (!data || data.length < 1000) break;
-    }
+    const { data, error: e } = await db.rpc("backup_table_json", { p_table: name });
+    if (e) throw new Error(`Tabel ${name} lezen mislukt: ${e.message}`);
+    const all = (data as unknown[] | null) ?? [];
     tables[name] = all;
     rows += all.length;
   }
